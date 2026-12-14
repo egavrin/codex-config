@@ -1,8 +1,7 @@
 # Codex config
 
-Personal Codex configuration for `egavrin`. This repository contains a macOS
-configuration snapshot. Routing, memory models, and Claude instructions were updated on
-October 30, 2026. Unrelated machine settings retain their existing snapshot.
+Personal Codex configuration for `egavrin`. The macOS snapshot uses direct Astra execution by default.
+The routing policy was updated on December 14, 2026. Other settings keep their saved values.
 
 ## Shared writing profile
 
@@ -111,17 +110,9 @@ The [source lock](docs/slopo-source-lock.json) records the pinned revision, depe
 - `claude/` — personal instructions with shared profile imports.
 - `docs/controlled-english-verification.md` — migration checks, limitations, and reproduction commands.
 
-The normal default is `gpt-6.1-terra` with `high` reasoning and Standard service tier (`default`).
-Desktop and runtime model, reasoning, and tier overrides remain authoritative.
-All normal code changes start with Sol High and a focused self-check.
-Planned code also uses Astra High planning and read-only review.
-The root integrates changes and owns acceptance.
-The configured ceiling is 128 open child threads, excluding the root.
-The depth setting of two is a V1 guard. Nested dispatch remains unverified in V2.
-The ordinary policy permits up to six active children for independent packages with non-overlapping write scopes.
-Completed owners can remain idle. Never start a seventh active child.
-The active-child limit is an instruction. It does not prove runtime support for six concurrent children.
-Named experiments retain their own route and lifecycle rules.
+The default root is `gpt-6.3-astra`. The saved configuration keeps its own reasoning and service tier selections.
+Desktop and runtime overrides remain authoritative. See [Orchestration model](#orchestration-model) for the delegation criteria.
+
 Approval remains `never`, and the sandbox remains `danger-full-access`.
 Memory extraction uses `gpt-6-luna`. Memory consolidation uses `gpt-6.1-terra`.
 The [October 21 routing audit](docs/claude-routing-audit-20261021.md) remains historical evidence for the previous policy.
@@ -147,89 +138,37 @@ do not make `spawn_agent` available in a session where that mechanism is absent.
 
 ## Orchestration model
 
-The normal profile is `PROFILE: TERRA_ASTRA_SOL_REVIEW`.
-Terra coordinates app work, visual artifacts, bounded prose, questions, scope, and acceptance.
-All normal code changes, including tiny edits, start with `sol_implementer_high` on GPT-6.1 Sol High and Standard tier.
-A Sol root implements directly and does not create another Sol agent.
-Other effective root overrides remain authoritative.
-A `bpy` helper for an app artifact remains app work. Software and add-on development count as code.
-Substantive read-only technical work goes to Sol.
-Small obvious edits use Sol without the planner or reviewer.
+`PROFILE: ASTRA_DIRECT` selects the ordinary policy. Astra works directly by default.
+The root plans, implements, checks, integrates, and accepts changes. Routine edits, debugging, plans, and code reviews need no worker.
+In Plan Mode, the root stops after the plan. An implementation request proceeds when the active mode permits edits.
 
-Planned code uses this sequence:
+Delegate only for a clear net benefit in time to a verified result or total Codex usage.
+Evaluate these outcomes separately. Include context transfer, waits, rework, integration, and independent verification.
+For example, a bounded investigation can run in parallel with independent work on the critical path.
+When one focused check can settle both questions, keep the work direct.
 
-1. The root collects bounded evidence and forms the Context Packet.
-2. `astra_planner_high` returns a read-only plan with bounded packages and verification criteria.
-3. Sol High implements the relevant plan slice and runs a focused self-check.
-4. `astra_reviewer_high` reviews the plan, completed diff, affected contracts, and check evidence without edits.
-5. The root checks the findings and runs proportionate deterministic acceptance checks.
+### Optional roles
 
-The planning and review roles use `gpt-6-astra`, `high`, and `default` with fresh contexts.
-Use this route for a user-requested code plan, a material design decision, a cross-component change, or ordered implementation packages.
-The planned-route triggers take precedence over the small-edit shortcut.
-In Plan Mode, stop after the plan without edits or implicit implementation.
-Outside Plan Mode, continue authorized implementation without an extra approval step.
-Only the root dispatches the planner and reviewer. Sol sends planning or review requests to the root.
-Report a complete planned route as `<effective-root>-astra-sol-review`.
+- `sol_implementer_high` can own a bounded implementation or read-only review. Sol reports its focused check to the root.
+- `astra_planner_high` and `astra_reviewer_high` can advise the root without edits. Each assignment needs its own benefit.
+- `astra_fallback_high` remains available for an evidenced unresolved Sol issue. The root can also finish it directly after Sol stops writing.
 
-The root runs all feasible relevant checks before sending grouped failures to the current owner.
-It records blocked checks and ties findings and results to the revision or diff examined.
-After a change, it repeats affected checks and uses the same reviewer for planned code.
-New in-scope failures return to the current owner even after an earlier repair passes.
-The root reassesses repeated failures when no meaningful new evidence or justified new approach exists.
-It continues independent authorized work and reports remaining blockers and unmet criteria.
+The root runs all feasible relevant checks and records blocked checks. It groups confirmed failures and applies the same benefit test before asking a worker to repair them.
+After changes, repeat affected checks. When another review is useful, reuse the same reviewer.
+A missing optional role or exhausted capacity does not block authorized direct work. Report the limitation and avoid silent substitutions.
 
-Use the [Astra implementation fallback](codex/AGENTS.md#astra-implementation-fallback) if an evidence-backed Sol repair leaves the same criterion unmet.
-The fallback also applies if a focused Sol attempt identifies a materially hard unresolved implementation problem and the root confirms the evidence.
-One fresh `astra_fallback_high` on GPT-6 Astra High and Standard tier owns the smallest unresolved write scope.
-The failure packet gives the unmet criterion, attempt or repair, exact evidence, write scope, constraints, and focused check.
-Sol suspends writes in that scope. Material scope, contract, and security decisions stay with the root.
-The fallback applies to authorized implementation outside Plan Mode. The planning and review roles remain read-only.
+### Limits and overrides
 
-Sol can dispatch this fallback if active higher-priority instructions and native tools permit it.
-The named role and follow-up to the same owner must be available. The root must reserve a slot for the package.
-If Sol cannot dispatch, it sends the failure packet and the exact limit to the root.
-The root dispatches the same role if its tools, permissions, and capacity allow it.
-A Sol root uses this path when its own work meets the same gate.
-If neither path is available, the root reports the unmet criterion and the exact limit.
+The ordinary session allows up to six active children and 128 open child threads, excluding the root.
+Count descendants and reserved fallback slots. Parallel edits require independent worktrees and distinct ownership.
+Never overlap review with edits to the same candidate. Only the root can authorize the narrow nested fallback.
+The depth setting is a V1 guard. Nested dispatch remains unverified in V2.
+A completed thread can still use a slot. Use native release when available.
 
-Astra runs a focused check and stays available for evidence-backed repairs.
-For planned code, the planned reviewer checks the fallback diff and rechecks affected findings after repairs.
-The root checks the combined diff and runs acceptance checks.
-If Astra implements the fallback, append `+astra-fallback` to the actual route and report whether Sol or the root dispatched Astra.
-Report any omitted required stage separately.
-
-Up to six active children may work on independent packages with non-overlapping write scopes and no unresolved interface dependencies.
-The root assigns each package to one owner and checks independence before concurrent dispatch.
-Keep dependent packages and competing writes sequential.
-Start implementation only after its planner finishes.
-After the plan, independent implementation packages may run concurrently within the active-child limit.
-Start each reviewer only after all implementation under review finishes.
-Do not run a reviewer concurrently with implementation or repair of the changes under review.
-Keep each implementation owner idle during review and acceptance of its package.
-A review of an independent completed package may run alongside unrelated implementation within the same active-child limit.
-Count active children across tasks. Never start a seventh active child.
-Count all descendants and outstanding fallback reservations against both session limits. The Astra fallback is the only nested normal route.
-Preflight capacity for the planner, each required Sol owner, and the reviewer within the same 128-child cap.
-In Plan Mode, reserve only the planner slot.
-If the plan requires more slots than available, stop before implementation and report the missing capacity.
-If native close or release is unavailable, report that limit and retain completed owners idle within the cap.
-Completion, interruption, and archiving do not prove that a slot was released.
-Do not evade capacity through another session, visible task, fork, or nested CLI.
-Report each unavailable stage and the actual completed route.
-If a required planned stage is unavailable, continue only with a user-authorized fallback and disclose every omitted stage.
-Do not claim the full planned route completed when a required stage was unavailable.
-Fresh sessions must load the new roles before the root can dispatch them.
-Saved configuration and static checks alone do not prove runtime dispatch or sandbox enforcement.
-
-Do not request Claude automatically.
-Companion calls require an explicit Claude request or `$claude-collab` invocation.
-The skill keeps `allow_implicit_invocation: false`.
-Subscription-only authentication and existing bridge isolation remain required for manual requests.
-The bridge uses no API fallback and does not read `~/.env` or change authentication, billing, or Extra Usage.
-Companion requests cannot overlap a native child.
-The normal route permits one level of nested dispatch for the Astra implementation fallback. It prohibits deeper delegation, a separate tester, and an additional reviewer.
-All named experiments and experimental Astra role files remain preserved.
+Named experiments preserve their own routes and settings. Claude requires an explicit request or `$claude-collab`.
+The bridge keeps `allow_implicit_invocation: false`, subscription authentication, and its existing isolation rules.
+Fresh sessions load the revised global instructions. A project can supply its own routing rules.
+To prohibit optional delegation for one task, say `Use direct-only mode for this task.`
 
 ## Routing benchmark
 

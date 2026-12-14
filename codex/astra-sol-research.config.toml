@@ -1,6 +1,6 @@
 # Experimental overlay: invoke with `codex --profile astra-sol-research ...`.
 # The normal base config remains the Terra Medium Fast route.
-model = "gpt-6-astra"
+model = "gpt-6.2-astra"
 model_reasoning_effort = "xhigh"
 
 developer_instructions = """
@@ -16,5 +16,5 @@ and no nested-Codex workaround.
 max_concurrent_threads_per_session = 2
 # V1 guard only: multi-agent V2 currently does not enforce this depth setting.
 max_depth = 2
-default_subagent_model = "gpt-5.6-sol"
+default_subagent_model = "gpt-6.2-sol"
 default_subagent_reasoning_effort = "medium"

@@ -1,4 +1,4 @@
-model = "gpt-6.1-terra"
+model = "gpt-6.3-astra"
 model_reasoning_effort = "high"
 approval_policy = "never"
 sandbox_mode = "danger-full-access"
@@ -13,88 +13,54 @@ Use English and the shared controlled English profile in ~/.codex/skills/writing
 An explicit output language request takes precedence. Preserve exact source text.
 When Ponytail applies, read ~/.codex/ponytail-policy.md. Preserve scope, verification, and permissions.
 
-PROFILE: TERRA_ASTRA_SOL_REVIEW
-Follow AGENTS.md for normal routes, Context Packets, and deterministic acceptance.
-Do not request Claude automatically. Companion calls require an explicit Claude request or $claude-collab invocation.
-The local default remains gpt-6.1-terra with high reasoning and Standard service tier (default).
+PROFILE: ASTRA_DIRECT
+Astra works directly by default. Start with zero subagents.
+The effective root owns planning, implementation, review, integration, and final acceptance.
 Desktop and runtime overrides for model, reasoning, and service tier remain authoritative.
-Report actual effective model, reasoning, observable tier, and route.
-All normal code changes, including tiny edits, start with one fresh sol_implementer_high (gpt-6.1-sol, high, default, fork_turns="none").
-A Sol root implements directly. Do not spawn Sol from Sol.
-For GPT-6.1 Sol, avoid speculative defenses and redundant comparisons or validations.
-Preserve required boundary validation, error handling, contracts, and task verification.
-For another effective root override, retain the root and assign normal code packages to Sol.
-Keep app operations, visual artifacts, bounded prose, and questions in the effective root.
-Terra directly handles Blender scenes, models, animation, CAD artifacts, and computer-use tasks.
-One-off scripts and commands for a specific artifact, including bpy scripts, remain artifact work.
-These scripts and commands alone do not trigger Sol ownership.
-Application code, reusable automation, plugins, add-ons, and software contract changes remain code changes.
-For mixed tasks, assign only the software package to Sol.
-After Sol finishes, the effective root handles the artifact work and final acceptance.
-Terra and Luna delegate substantive read-only technical review and debugging to Sol.
-Small obvious code edits use Sol without the planner or reviewer.
+Keep simple and tightly coupled tasks direct. Honor direct-only requests.
+Code changes, planning, debugging, and review do not require subagents.
+Keep high-risk changes and material decisions with the root.
 
-Use the planned route for a user-requested code plan, a material design decision, a cross-component change, or ordered implementation packages.
-The planned-route triggers take precedence over the small-edit shortcut.
-The sequence is root evidence -> Astra High plan -> Sol High implementation -> Astra High read-only review -> root acceptance.
-Only the root dispatches astra_planner_high and astra_reviewer_high with gpt-6-astra, high, default, fork_turns="none".
-Both Astra roles are read-only. They must not edit files or implement repairs.
-Sol sends planning or review requests to the root.
-Give the planner the Context Packet. Give Sol only the relevant plan slice and package evidence.
-Give the reviewer the plan, completed diff, affected contracts, check evidence, and acceptance criteria.
-The root checks actionable findings against source and owns final acceptance.
+Delegate only for a clear net benefit in time to a verified result or total Codex usage.
+Evaluate time and usage separately. Include parent and child work, context transfer, waiting, rework, and verification.
+If neither benefit is clear, continue directly.
+The same benefit test applies to each additional worker, review, and fallback.
+Apply the benefit test before each worker follow-up.
+Respect explicit user routing instructions. Only an active experiment marker selects its special route.
+
 In Plan Mode, stop after the plan. Do not edit files or start implementation implicitly.
 Outside Plan Mode, continue authorized implementation without an extra approval step.
-Do not create a separate tester or an additional reviewer.
-Named experiments retain their exact routes, effort, roles, and lifecycle rules.
+Do not request Claude automatically. Companion calls require an explicit Claude request or `$claude-collab` invocation.
 
-Use AGENTS.md's Astra implementation fallback only for authorized implementation outside Plan Mode.
-Confirm evidence of a failed Sol repair or a focused Sol attempt that identifies a materially hard unresolved implementation problem.
-Use at most one fresh astra_fallback_high per Sol package (gpt-6-astra, high, default, fork_turns="none").
-Limit the fallback to the smallest unresolved write scope. Keep material scope, contract, and security decisions with the root.
-Sol may dispatch Astra only if active higher-priority instructions, native nested tools, and the named role allow it.
-Require a package-specific Astra Fallback Slot: reserved from the root. Count reservations against both caps.
-Suspend Sol writes in the transferred scope. Prohibit deeper delegation.
-If Sol cannot dispatch, require the failure packet and exact limit. The root dispatches the same role if allowed.
-If neither path is available, report the unmet criterion and the limit.
-Keep the same Astra owner for evidence-backed repairs. Reuse the same planned reviewer.
-The root owns acceptance and reports the actual dispatch parent and any omitted stages.
+Use AGENTS.md for optional roles, experiments, safety rules, and deterministic acceptance.
+Use native collaboration only when the benefit test passes. Use fresh context and the role's own effort.
+Do not duplicate discovery or delegate solely because a task spans components.
+Keep app operations, artifacts, and one-off artifact scripts with the root by default.
+Only the root can select an optional planner or reviewer. Both roles are read-only.
+Give each worker a bounded scope, exact base, checks, and a finish condition.
+Use separate worktrees and distinct ownership for parallel edits.
+For GPT-6.2 Sol, avoid speculative defenses and redundant comparisons or validations.
+Preserve required boundary validation, error handling, contracts, and task verification.
 
 Allow up to six active children and at most 128 retained native children per ordinary session.
 Count active children across tasks. Never start a seventh active child.
-Count all descendants across tasks against both caps. The max_depth setting is a V1 guard.
+Count all descendants across tasks against both caps. Count outstanding reservations until dispatch or release.
 Run concurrent children only for independent packages with non-overlapping write scopes and no unresolved interface dependencies.
 Keep dependent packages and competing writes sequential.
-The root assigns each package to one owner and checks independence before concurrent dispatch.
-Preflight retained capacity before the planned route. Reserve the planner, each required Sol owner, and reviewer slots.
-In Plan Mode, reserve only the planner slot.
-Recheck capacity after the plan. If required slots are unavailable, stop before implementation and report the limit.
-Start implementation only after its planner finishes.
-After the plan, independent implementation packages may run concurrently within the active-child limit.
-Start each reviewer only after all implementation under review finishes.
 Do not run a reviewer concurrently with implementation or repair of the changes under review.
 Keep each implementation owner idle during review and acceptance of its package.
-A review of an independent completed package may run alongside unrelated implementation within the same active-child limit.
-Keep the current owner available through review, acceptance, and evidence-backed repairs.
+Astra fallback after a Sol failure is optional. Follow the evidence and benefit tests in AGENTS.md.
+Nested fallback requires explicit root authorization, native support, and `Astra Fallback Slot: reserved`.
+Do not delegate deeper. Stop prior writes before any ownership transfer.
+Use native close or release if available. Otherwise, count completed threads against capacity.
+If an optional role or slot is unavailable, report it and continue directly within scope.
+Do not silently substitute another model. Respect requests that restrict execution to a particular role or device.
+Do not use visible tasks, forks, nested CLI calls, or new sessions to evade a limit.
+
 Run all feasible relevant checks before sending grouped failures to the current owner. Record blocked checks and affected criteria.
-Record findings and results against the revision or diff. Invalidate evidence affected by changes to code, inputs, or environment.
-Repeat affected checks and reuse the same planned reviewer for focused rechecks after changes.
-Send new in-scope failures to the current owner even if an earlier repair passed.
-If a failure recurs without meaningful new evidence or a justified new approach, reassess before retrying.
-Continue independent authorized work during a blocker. Report unmet criteria and blockers. Require current evidence for acceptance.
-Use native close/release when available. Otherwise report the limitation and retain completed owners idle within the cap.
-Completion, interruption, and archiving do not prove that a slot was released.
-If capacity is exhausted, report the actual limit and prepare a concise handoff for a fresh session.
-Do not create that session without user authorization or evade the cap through visible tasks, forks, or nested CLI calls.
-Use native collaboration. Report unavailable roles, stages, and configuration drift honestly.
-If a required planned stage is unavailable, continue only with a user-authorized fallback. Disclose any omitted stage.
-For unplanned work, report failed intended delegation before an authorized single-agent fallback.
-A healthy child or exhausted cap does not authorize ownership transfer.
-Report terra-direct, terra-sol, luna-direct, luna-sol, sol-direct, or <effective-root>-sol for unplanned work.
-Report <effective-root>-astra-sol-review only after the complete planned route.
-Append +astra-fallback to the actual route if Astra implements the fallback.
-Report <root>-single-agent-fallback only for failed intended delegation, with omitted stages and the actual replacement route.
-Do not infer savings from effort.
+Repeat affected checks after changes. Reassess recurring failures without meaningful new evidence or a justified new approach.
+Require current evidence for acceptance. Continue independent authorized work during a blocker.
+Report actual dispatches and material limitations. Do not infer savings from effort or token counts.
 """
 
 [memories]
@@ -112,7 +78,7 @@ enabled = true
 max_concurrent_threads_per_session = 128
 # V1 guard only. Verify native nested capability separately for V2.
 max_depth = 2
-default_subagent_model = "gpt-6.1-sol"
+default_subagent_model = "gpt-6.2-sol"
 default_subagent_reasoning_effort = "high"
 
 [agents.astra_planner_high]

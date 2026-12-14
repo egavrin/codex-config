@@ -10,7 +10,7 @@ import tomllib
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-MARKER = 'PROFILE: TERRA_ASTRA_SOL_REVIEW'
+MARKER = 'PROFILE: ASTRA_DIRECT'
 READ_ONLY_ASTRA_ROLES = ('astra_planner_high', 'astra_reviewer_high')
 FALLBACK_ROLE = 'astra_fallback_high'
 NORMAL_ROLES = ('sol_implementer_high', *READ_ONLY_ASTRA_ROLES, FALLBACK_ROLE)
@@ -19,59 +19,74 @@ CONCURRENCY_CLAUSES = (
     'Count active children across tasks. Never start a seventh active child.',
     'Run concurrent children only for independent packages with non-overlapping write scopes and no unresolved interface dependencies.',
     'Keep dependent packages and competing writes sequential.',
-    'Start implementation only after its planner finishes.',
-    'Start each reviewer only after all implementation under review finishes.',
     'Do not run a reviewer concurrently with implementation or repair of the changes under review.',
     'Keep each implementation owner idle during review and acceptance of its package.',
 )
 
-# Failure cases: missing stages, planning edits, implicit execution/approval,
-# unauthorized nested dispatch, wrong roles, lost settings, capacity evasion,
-# and false completion.
-# Concurrency failures: one-child restriction, seventh active child, overlapping
-# writes, unresolved dependencies, early implementation/review, and repair overlap.
-SCENARIOS = {
-    'planned coding': ('root evidence -> Astra High plan -> Sol High implementation -> Astra High read-only review -> root acceptance',),
-    'planning trigger': ('user requests a plan for code', 'material design decision', 'cross-component change', 'ordered implementation packages'),
-    'small edit': ('Small obvious code edits use Sol without the planner or reviewer.', 'The planned-route triggers take precedence over the small-edit shortcut.'),
-    'artifact': ('One-off scripts and commands for a specific artifact', 'For mixed tasks, assign only the software package to Sol.'),
-    'plan mode': ('In Plan Mode, stop after the plan.', 'Do not edit files or start implementation implicitly.', 'In Plan Mode, reserve only the planner slot.'),
+# Check the actual instruction layers. Opt-in experiments have separate rules.
+# Reject automatic planner, worker, reviewer and fallback assignments, even
+# when the direct default remains elsewhere in the prompt.
+DIRECT_SCENARIOS = {
+    'default': (MARKER, 'Astra works directly by default.', 'Start with zero subagents.'),
+    'root ownership': ('The effective root owns planning, implementation, review, integration, and final acceptance.',),
+    'small or coupled': ('Keep simple and tightly coupled tasks direct.', 'Honor direct-only requests.'),
+    'no forced stages': ('Code changes, planning, debugging, and review do not require subagents.',),
+    'benefit': ('Delegate only for a clear net benefit in time to a verified result or total Codex usage.',
+                'Evaluate time and usage separately.', 'Include parent and child work, context transfer, waiting, rework, and verification.',
+                'If neither benefit is clear, continue directly.'),
+    'optional follow-up': ('Apply the benefit test before each worker follow-up.',),
+    'unavailable': ('If an optional role or slot is unavailable, report it and continue directly within scope.',),
+    'plan mode': ('In Plan Mode, stop after the plan.', 'Do not edit files or start implementation implicitly.'),
     'normal execution': ('Outside Plan Mode, continue authorized implementation without an extra approval step.',),
-    'root dispatch': ('Sol sends planning or review requests to the root.', 'Only the root dispatches the planner and reviewer.'),
-    'repair': ('same reviewer', 'Follow **Implementation and Repair Ownership**'),
-    'capacity': ('Preflight retained capacity before the planned route.', 'Reserve slots for the planner, each required Sol owner, and the reviewer.', 'Do not evade the cap'),
-    'unavailable stage': ('Report each unavailable stage', 'user-authorized fallback', 'Do not claim the full planned route completed'),
-    'fallback gate': ('An evidence-backed Sol repair leaves the same acceptance criterion unmet.',
-                      'A focused Sol attempt identifies a materially hard unresolved implementation problem.',
-                      'Explain why Astra is necessary.', 'same reviewer recheck the failed repair',
-                      'The root confirms the evidence before dispatch.',
-                      'Return material scope, architecture, contract, security, migration, or ambiguous findings to the root'),
-    'fallback scope': ('at most one fresh `astra_fallback_high` per Sol package',
-                       'smallest unresolved write scope', 'expected and observed results',
-                       'Assign Astra sole ownership'),
-    'nested fallback': ('Astra Fallback Slot: reserved', 'active higher-priority instructions',
-                        'native nested tools', 'Suspend Sol writes', 'Do not delegate deeper.'),
-    'fallback parentage': ('If Sol cannot dispatch, send the failure packet and the exact limit to the root.',
-                           'The root dispatches the same bounded role',
-                           'Record whether Sol or the root dispatched Astra.'),
-    'fallback limits': ('Count all descendants across tasks', 'Count outstanding reservations',
-                        'If neither dispatch path is available, report the unmet criterion and the exact limit.'),
-    'fallback acceptance': ('Keep the same Astra owner through repair and acceptance.',
-                            'reuse the same read-only reviewer',
-                            'The root inspects the combined diff', 'Do not start another fallback for that package.'),
+    'no automatic companion': ('Do not request Claude automatically.',),
 }
+
+STALE_ROUTING = (
+    'PROFILE: TERRA_ASTRA_SOL_REVIEW', 'All normal code changes',
+    'Assign normal code changes', 'assign normal code packages to Sol',
+    'Small obvious code edits use Sol', 'assign only the software package to Sol',
+    'delegate substantive read-only technical review and debugging to Sol',
+    'root evidence -> Astra High plan', 'use the complete sequence',
+    'request root-dispatched Astra High read-only review',
+    'required Astra High review', 'dispatch the Astra High read-only review',
+    'use the same Astra reviewer for a focused recheck',
+    'reserve only the planner slot', 'Preflight retained capacity before the planned route',
+    'stop before implementation and report the missing capacity',
+    'Start a Delegated task with one wave', 'Use **Astra implementation fallback** when',
+    'Use the **Astra implementation fallback** when',
+    'If a required planned stage is unavailable', 'Use the planned route for',
+    'Send each repair group to the current owner', 'Send new in-scope failures to the current owner',
+)
+
+
+def check_no_forced_dispatch(*texts):
+    for text in texts:
+        normalized = ' '.join(text.split()).casefold()
+        for stale in STALE_ROUTING:
+            assert stale.casefold() not in normalized, stale
+
+
+def check_direct_regressions():
+    for stale in STALE_ROUTING:
+        try:
+            check_no_forced_dispatch('Astra works directly by default. ' + stale)
+        except AssertionError:
+            continue
+        raise AssertionError(f'forced dispatch accepted: {stale}')
+
 
 CONTINUATION_SCENARIOS = {
     'collect a repair group': ('Run all feasible relevant checks before sending a repair group.',
                                'Group confirmed in-scope failures by current owner.'),
     'record a blocked check': ('Record each blocked check, its blocker, and the affected acceptance criteria.',
                               'Continue independent authorized work when a check or package is blocked.'),
-    'repair B after repair A passes': ('Send each repair group to the current owner',
-                                      'Send new in-scope failures to the current owner even after an earlier repair passes.'),
+    'optional repair': ('Apply the benefit test before each worker follow-up.',
+                        'If direct repair is preferable, wait for the owner to stop writing before taking over.',
+                        'Handle new in-scope failures even after an earlier repair passes.'),
     'invalidate stale evidence': ('Record review findings and check results against the revision or diff they examine.',
                                   'Invalidate evidence affected by changes to the code, inputs, or environment.',
                                   'Repeat affected checks after changes',
-                                  'same Astra reviewer for a focused recheck'),
+                                  'If a further review meets the delegation criteria, reuse the same reviewer.'),
     'reassess a repeated unchanged failure': ('If the same failure recurs without meaningful new evidence or a justified new approach, reassess before retrying.',),
     'prevent false completion': ('Report unmet criteria and blockers.', 'Claim acceptance only when current evidence supports all required criteria.'),
 }
@@ -158,18 +173,18 @@ def check_tree(base):
     assert 'single-child model-aware branch' not in policy, 'ambiguous child lifecycle reference'
     agents = config['agents']
     assert agents['max_concurrent_threads_per_session'] == 128 and agents['max_depth'] == 2
-    assert (agents['default_subagent_model'], agents['default_subagent_reasoning_effort']) == ('gpt-6.1-sol', 'high')
+    assert (agents['default_subagent_model'], agents['default_subagent_reasoning_effort']) == ('gpt-6.2-sol', 'high')
     for name, value in agents.items():
         if isinstance(value, dict) and 'config_file' in value:
             role_path = base / value['config_file']
             role = read_config(role_path)
             assert name == role_path.stem == role.get('name', role_path.stem), name
     role = read_config(base / agents['sol_implementer_high']['config_file'])
-    assert (role['model'], role['model_reasoning_effort'], role['service_tier']) == ('gpt-6.1-sol', 'high', 'default')
+    assert (role['model'], role['model_reasoning_effort'], role['service_tier']) == ('gpt-6.2-sol', 'high', 'default')
     assert {name for name in agents if name.startswith('astra')} == {*READ_ONLY_ASTRA_ROLES, FALLBACK_ROLE}
     for name in (*READ_ONLY_ASTRA_ROLES, FALLBACK_ROLE):
         astra = read_config(base / agents[name]['config_file'])
-        assert (astra['model'], astra['model_reasoning_effort'], astra['service_tier']) == ('gpt-6-astra', 'high', 'default')
+        assert (astra['model'], astra['model_reasoning_effort'], astra['service_tier']) == ('gpt-6.2-astra', 'high', 'default')
         instructions = astra['developer_instructions']
         for phrase in ('Do not spawn agents or use nested Codex.',
                        'The root owns final acceptance.', 'Do not request Claude automatically.'):
@@ -189,47 +204,44 @@ def check_tree(base):
                 assert 'Remain idle and available for focused rechecks' in instructions
         check_no_repair_cap(instructions)
     routes = section(policy, 'Routes')
-    for phrase in ('All normal code changes, including tiny edits',
-                   'Desktop and runtime overrides for model, reasoning, and service tier remain authoritative.',
-                   'Do not spawn Sol from Sol',
-                   'Keep the implementation owner available and idle through acceptance.'):
-        assert phrase in routes, phrase
-    check_concurrency(routes)
-    check_concurrency(config['developer_instructions'])
-    assert 'six-active-child model-aware branch' in section(policy, 'Batching and Root Rollout Control')
-    assert "normal route's six-active-child and 128-retained-child limits" in section(policy, 'Adaptive Delegation Budget')
-    assert 'one wave of up to six agents' in section(policy, 'Adaptive Delegation Budget')
-    assert 'It permits up to six active children and at most 128 retained children per ordinary session.' in section(policy, 'Runtime Routing Contract')
-    assert 'same 128-child cap' in routes
-    for text in (routes, config['developer_instructions'], role['developer_instructions']):
+    developer = config['developer_instructions']
+    sol = role['developer_instructions']
+    for text in (routes, developer):
+        check_scenarios(text, DIRECT_SCENARIOS)
+        check_concurrency(text)
+        assert 'Desktop and runtime overrides for model, reasoning, and service tier remain authoritative.' in text
+        assert 'Count all descendants across tasks' in text
+        assert 'Do not silently substitute another model.' in text
+        assert 'Astra Fallback Slot: reserved' in text
         check_no_automatic_claude(text)
-        assert 'Do not request Claude automatically.' in text
-        assert 'No automatic Astra implementation fallback' not in text
-    assert 'root owns integration and final acceptance' in routes
-    check_scenarios(routes, SCENARIOS)
-    ownership = section(policy, 'Implementation and Repair Ownership').split('The remaining ownership guidance')[0]
-    check_scenarios(ownership, CONTINUATION_SCENARIOS)
-    check_no_repair_cap(routes, ownership, section(policy, 'Delegated Route Entry'),
-                        config['developer_instructions'], role['developer_instructions'])
-    for phrase in ('Run all feasible relevant checks', 'Record blocked checks', 'current owner',
-                   'Repeat affected checks', 'same planned reviewer', 'meaningful new evidence',
-                   'materially hard unresolved implementation problem'):
-        assert phrase in config['developer_instructions'], phrase
-    for phrase in ('PROFILE: TERRA_SOL` selects the normal policy', 'No automatic Astra fallback, separate verifier, second native opinion'):
-        assert phrase not in routes
-    assert 'Sol sends planning or review requests to the root.' in role['developer_instructions']
-    assert 'After planned implementation, request root-dispatched Astra High read-only review.' in role['developer_instructions']
+    normal = policy.split('## Jev routing-adviser shadow experiment')[0] + policy.split('### Context Packet contract')[1]
+    check_no_forced_dispatch(normal, developer, sol)
+    assert 'gpt-6.3-astra' in section(policy, 'Root Selection, Reasoning, and Tier')
+    assert 'One-off scripts and commands for a specific artifact' in routes
+    assert 'Only the root can select an optional planner or reviewer.' in routes
+    assert 'Do not spawn Sol from Sol.' in routes
+    assert 'The same benefit test applies to each additional worker, review, and fallback.' in routes
+    assert 'Do not request Claude automatically.' in sol
+    assert 'The root decides whether a separate review would save time or usage.' in sol
     for phrase in ('Astra Fallback Slot: reserved', 'active higher-priority instructions',
                    'Native nested tools', 'Suspend writes', 'failure packet',
                    'failed Sol repair or a focused Sol attempt', 'Remain available for evidence-backed repairs'):
-        assert phrase in role['developer_instructions'], phrase
-    for route in ('terra-direct', 'terra-sol', 'luna-direct', 'luna-sol', 'sol-direct', '<effective-root>-sol', '<effective-root>-astra-sol-review'):
-        assert route in routes and route in config['developer_instructions'], route
-    for phrase in ('astra_planner_high', 'astra_reviewer_high', FALLBACK_ROLE, 'Plan Mode',
-                   'user-authorized fallback', '128 retained', 'V1 guard', 'Count all descendants across tasks'):
-        assert phrase in config['developer_instructions'], phrase
+        assert phrase in sol, phrase
+    for phrase in ('at most one fresh `astra_fallback_high` per Sol package',
+                   'smallest unresolved write scope', 'expected and observed results',
+                   'materially hard unresolved implementation problem', 'Count outstanding reservations',
+                   'Suspend Sol writes', 'Do not delegate deeper.', 'native nested tools',
+                   'Record whether Sol or the root dispatched Astra.', 'one lightweight focused check'):
+        assert phrase in routes, phrase
+    ownership = section(policy, 'Implementation and Repair Ownership').split('The remaining ownership guidance')[0]
+    check_scenarios(ownership, CONTINUATION_SCENARIOS)
+    check_no_repair_cap(routes, ownership, developer, sol)
+    for phrase in ('Run all feasible relevant checks', 'Record blocked checks', 'current owner',
+                   'Repeat affected checks', 'meaningful new evidence'):
+        assert phrase in developer, phrase
+    check_no_automatic_claude(sol)
     for name in (*READ_ONLY_ASTRA_ROLES, FALLBACK_ROLE):
-        assert f'| `{name}` | `gpt-6-astra` | `high` | `default` |' in policy
+        assert f'| `{name}` | `gpt-6.2-astra` | `high` | `default` |' in policy
     assert 'Do not create a tester or an additional model-review child.' in policy
     manual = section(policy, 'Shared skills and explicit Claude requests')
     assert 'require an explicit Claude request or `$claude-collab` invocation' in manual
@@ -247,31 +259,31 @@ def check_preservation(baseline, live):
     for name, current in (('live', live), ('snapshot', ROOT / 'codex')):
         old = read_config(baseline / name / 'config.toml')
         new = read_config(current / 'config.toml')
-        def preserved(config):
-            result = {k: v for k, v in config.items() if k != 'developer_instructions'}
-            if FALLBACK_ROLE not in old['agents']:
-                result['agents'] = {k: v for k, v in result['agents'].items() if k not in (*READ_ONLY_ASTRA_ROLES, FALLBACK_ROLE, 'max_concurrent_threads_per_session', 'max_depth')}
-            return result
-        assert preserved(old) == preserved(new), name
-        editable_roles = set(NORMAL_ROLES)
-        if FALLBACK_ROLE in old['agents']:
-            editable_roles.remove('astra_planner_high')
+        for cfg in (old, new):
+            cfg.pop('developer_instructions')
+        if name == 'snapshot' and old['model'] == 'gpt-6.1-terra':
+            assert new['model'] == 'gpt-6.3-astra'
+            old['model'] = new['model']
+        assert old == new, name
         for role_path in (baseline / name / 'agents').glob('*.toml'):
-            if role_path.stem in editable_roles:
-                continue
-            assert role_path.read_bytes() == (current / 'agents' / role_path.name).read_bytes(), role_path.name
+            previous = read_config(role_path)
+            updated = read_config(current / 'agents' / role_path.name)
+            if role_path.stem == 'sol_implementer_high':
+                for cfg in (previous, updated):
+                    cfg.pop('description')
+                    cfg.pop('developer_instructions')
+            assert previous == updated, role_path.name
     before = (baseline / 'live/AGENTS.md').read_text()
     after = (live / 'AGENTS.md').read_text()
     protected = ['Controlled English', 'Ponytail compatibility', 'API Keys and Local Environment', 'Engineering Choices', 'Graphify code discovery', 'Mandatory Slopo commit review', 'Shared skills and explicit Claude requests']
     for heading in protected:
         assert section(before, heading) == section(after, heading), heading
-    assert section(before, 'Verification').replace(
-        'Do not create a tester or another model-review child.',
-        'Use the required Astra High review for planned code. Do not create a tester or an additional model-review child.'
-    ).replace(
-        '- Do not add a separate model-review cycle when existing automated evidence is\n  sufficient.',
-        '- Complete the required Astra High review for planned code.\n- Do not add an additional model-review cycle when existing automated evidence is sufficient.'
-    ) == section(after, 'Verification')
+    for text in (before, after):
+        assert 'In the default route,' in section(text, 'Verification')
+    assert (section(before, 'Verification').split('In the default route,')[0]
+            == section(after, 'Verification').split('In the default route,')[0])
+    for phrase in ('Never weaken assertions', 'Never claim an unrun check passed.'):
+        assert phrase in section(after, 'Verification')
     experiments = ['Jev routing-adviser shadow experiment', 'Terra-Astra plan/build experiment', 'Astra-Luna nested Astra experiment', 'Astra-Sol research profile', 'Astra-Terra Standard comparison profile', 'Terra-Luna-Sol-Astra experiment', 'Luna-Terra-context-Sol-Astra experiment', 'Luna-Astra implementer experiment', 'Luna-Sol-Astra escalation experiment']
     for heading in experiments:
         assert section(before, heading).split('### Context Packet contract')[0] == section(after, heading).split('### Context Packet contract')[0], heading
@@ -304,15 +316,17 @@ def main():
     parser.add_argument('--live', type=Path)
     parser.add_argument('--baseline', type=Path)
     args = parser.parse_args()
+    if not __debug__:
+        parser.error('run this check without Python optimization')
     check_concurrency_regressions()
-    check_claude_instructions(args.live)
+    check_direct_regressions()
     check_no_automatic_claude((ROOT / 'README.md').read_text())
     check_claude_calls((ROOT / 'README.md').read_text())
-    _, snapshot_policy = check_tree(ROOT / 'codex')
+    snapshot_config, snapshot_policy = check_tree(ROOT / 'codex')
+    assert snapshot_config['model'] == 'gpt-6.3-astra'
     if args.live:
         live_config, live_policy = check_tree(args.live)
         assert live_policy == snapshot_policy
-        snapshot_config = read_config(ROOT / 'codex/config.toml')
         assert live_config['developer_instructions'] == snapshot_config['developer_instructions']
         for name in NORMAL_ROLES:
             live_role = live_config['agents'][name]
@@ -322,21 +336,17 @@ def main():
     readme = (ROOT / 'README.md').read_text()
     normal_readme = section(readme, 'Orchestration model')
     check_no_repair_cap(normal_readme)
-    for phrase in ('all feasible relevant checks', 'current owner', 'blocked checks', 'same reviewer',
-                   'focused Sol attempt', 'materially hard unresolved implementation problem'):
+    check_no_forced_dispatch(readme.split('## Routing benchmark')[0])
+    for phrase in (MARKER, 'Astra works directly by default.', 'time to a verified result', 'total Codex usage',
+                   'astra_planner_high', 'astra_reviewer_high', FALLBACK_ROLE, 'Plan Mode',
+                   '128 open child threads', 'up to six active children', 'Fresh sessions'):
         assert phrase in normal_readme, phrase
-    for phrase in (MARKER, 'astra_planner_high', 'astra_reviewer_high', FALLBACK_ROLE, 'Plan Mode',
-                   'user-authorized fallback', 'Nested dispatch remains unverified', 'Fresh sessions'):
-        assert phrase in readme, phrase
-    for phrase in ('up to six active children', 'Never start a seventh active child.',
-                   '128 open child threads', 'same 128-child cap',
-                   'independent packages', 'non-overlapping write scopes',
-                   'all implementation under review finishes', 'competing writes sequential'):
-        assert phrase in readme, phrase
     if args.baseline:
         assert args.live, '--baseline requires --live'
         check_preservation(args.baseline, args.live)
-    print('PASS: routing contract, scenario clauses, role settings, TOML, and requested preservation checks')
+    print('PASS: direct default, optional delegation, roles, TOML and requested preservation checks')
+    check_claude_instructions(args.live)
+    print('PASS: personal Claude instructions' if args.live else 'PASS: snapshot Claude instruction references')
 
 
 if __name__ == '__main__':

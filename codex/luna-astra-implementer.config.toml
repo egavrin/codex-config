@@ -22,5 +22,5 @@ AGENTS.md.
 [agents]
 max_concurrent_threads_per_session = 1
 max_depth = 1
-default_subagent_model = "gpt-6-astra"
+default_subagent_model = "gpt-6.2-astra"
 default_subagent_reasoning_effort = "medium"

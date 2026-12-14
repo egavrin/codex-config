@@ -1,6 +1,6 @@
 name = "astra_executor_high"
 description = "Astra High native implementation owner forced to the standard service tier."
-model = "gpt-6-astra"
+model = "gpt-6.2-astra"
 model_context_window = 500000
 model_reasoning_effort = "high"
 service_tier = "default"
