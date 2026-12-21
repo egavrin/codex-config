@@ -243,6 +243,7 @@ def check_tree(base):
     for name in (*READ_ONLY_ASTRA_ROLES, FALLBACK_ROLE):
         assert f'| `{name}` | `gpt-6.2-astra` | `high` | `default` |' in policy
     assert 'Do not create a tester or an additional model-review child.' in policy
+    assert 'Graphify code discovery' not in policy
     manual = section(policy, 'Shared skills and explicit Claude requests')
     assert 'require an explicit Claude request or `$claude-collab` invocation' in manual
     assert 'Never run the companion and a native child concurrently' in manual
@@ -275,7 +276,7 @@ def check_preservation(baseline, live):
             assert previous == updated, role_path.name
     before = (baseline / 'live/AGENTS.md').read_text()
     after = (live / 'AGENTS.md').read_text()
-    protected = ['Controlled English', 'Ponytail compatibility', 'API Keys and Local Environment', 'Engineering Choices', 'Graphify code discovery', 'Mandatory Slopo commit review', 'Shared skills and explicit Claude requests']
+    protected = ['Controlled English', 'Ponytail compatibility', 'API Keys and Local Environment', 'Engineering Choices', 'Mandatory Slopo commit review', 'Shared skills and explicit Claude requests']
     for heading in protected:
         assert section(before, heading) == section(after, heading), heading
     for text in (before, after):
@@ -304,6 +305,7 @@ def check_preservation(baseline, live):
 
 def check_claude_instructions(live):
     personal = (ROOT / 'claude/CLAUDE.md').read_text()
+    assert 'graphify' not in personal.lower()
     for reference in ('@../.codex/ponytail-policy.md',
                       '@../.codex/skills/writing-for-agents/references/controlled-english.md'):
         assert reference in personal, reference

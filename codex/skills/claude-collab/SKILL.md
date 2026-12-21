@@ -1,6 +1,6 @@
 ---
 name: claude-collab
-description: "Call a subscription-authenticated Claude Opus High companion for explicit requests. Supply bounded context and shared skills. Codex owns acceptance. Automatic routing is excluded."
+description: "Use Claude Code for explicit Opus or Fable reviews and proposed patches through the existing subscription. Codex verifies each result. Automatic routing is excluded."
 ---
 
 # Claude Collab
@@ -11,12 +11,14 @@ Task size, Codex quota, and a native failure do not authorize a Claude request.
 Ordinary work follows the native routes and deterministic acceptance in `AGENTS.md`.
 Named opt-in orchestration experiments remain authoritative.
 
-For an explicit request, use Claude Opus with High effort for a bounded implementation or review package.
+For an explicit Claude request, select the requested family with High effort.
+Use `opus` by default. If the user requests Fable, use `fable`.
+Never switch models after a failure. Report the requested family and the model IDs in `status.json`.
 Codex owns scope, integration, patch application, tests, and final acceptance.
-The companion is an external CLI request, not a native child agent.
+The companion runs through the external Claude Code CLI. Astra can remain in Persistent mode.
+The Codex native agent list does not control this route.
 Report the manual route as `<effective-root>-claude`, separately from root model, reasoning, and observable service tier.
 Do not label it a native Sol–Astra benchmark.
-Named opt-in orchestration experiments remain authoritative.
 
 If Claude cannot complete the explicit request, stop it and report the concrete reason.
 Preserve completed evidence.
@@ -44,10 +46,11 @@ use only read-only review. Do not request implementation or apply a patch.
 
 Read [the packet and command reference](references/bridge.md) before the first
 request. Use the standard-library helper at `scripts/bridge.py`. It exposes
-`doctor`, `sync-skills`, `preflight --mode review|patch --packet FILE`, and
-`run --mode review|patch --packet FILE`.
+`doctor`, `sync-skills`, `preflight`, and `run`.
+For both packet actions, pass `--model opus|fable --mode review|patch --packet FILE`.
+If multiple CLI installations exist, select the verified executable with `--claude-bin` before the action.
 
-Before each request, run `preflight` with the same mode and packet. Preflight does
+Before each request, run `preflight` with the same model, mode, and packet. Preflight does
 the complete bundle validation of `run`, but it calls no CLI and synchronizes no
 skills. If preflight fails, correct the packet locally. Use the reported field and
 index in `diagnostic`, `failure_reason`, and the section sizes in `packet_size`.
@@ -76,14 +79,13 @@ enabled by the user.
 
 Reported cost estimates are not subscription charges.
 
-Every request uses explicit `--model opus --effort high`, no tools, fresh
-nonpersistent print mode, and one turn. Stream events supervise progress. The
+Each restricted request uses the selected model, `--effort high`, no tools, and one fresh turn without session persistence. Stream events supervise progress. The
 default watchdog stops after 15 minutes without meaningful model progress. Healthy
 progress has no default total wall-clock cap. An explicit optional total budget
 can bound a package. The helper emits sanitized progress every 30 seconds and writes it to private `progress.json`.
 
 Nonempty text or thinking deltas and a first completed assistant message count as model progress.
-Strictly increasing positive thinking-token estimates also count after a validated Opus `message_start`.
+Strictly increasing positive thinking-token estimates also count after a `message_start` for the requested family.
 Status records `cli_version` and, on failure, the
 fixed codes `failure_stage` and `failure_reason`. Use these codes to select a repair or the fallback.
 
@@ -92,11 +94,11 @@ do not renew inactivity. Never infer oversized context from a wall timeout alone
 suppresses custom hooks, MCP, installed plugins, skills, and ambient instructions for that
 invocation.
 
-The CLI can report its two recognized built-in plugins. These do
-not grant tools or expand packet scope. Shared skills are passed explicitly in the packet.
+The helper disables four additional built-ins only in its child processes. It rejects unexpected plugins, tools, and MCP servers.
+It supplies shared skills in the packet. Ordinary Claude sessions keep their own settings.
 
-This does not
-disable skills in ordinary Claude sessions or grant a skill power to expand scope.
+If the user needs a Claude `Agent` with tools, read [the MCP limits](references/bridge.md#claude-code-mcp-agents).
+Never drop `--restricted` from the bridge or switch to MCP after a failure.
 **When Claude receives this skill as context, do not invoke the bridge recursively.**
 
 ## Accept the result

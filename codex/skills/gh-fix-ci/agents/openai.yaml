@@ -3,4 +3,4 @@ interface:
   short_description: "Diagnose failed GitHub Actions checks"
   icon_small: "./assets/github-small.svg"
   icon_large: "./assets/github.png"
-  default_prompt: "Inspect failed GitHub Actions checks in this repository. Summarize the root cause. Propose a focused fix plan."
+  default_prompt: "Use $gh-fix-ci to inspect failed GitHub Actions checks in this repository. Summarize the root cause. Propose a focused fix plan."

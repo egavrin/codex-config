@@ -17,8 +17,8 @@ from __future__ import annotations
 
 import json
 import subprocess
-import sys
 from typing import Any
+from urllib.parse import urlsplit
 
 QUERY = """\
 query(
@@ -27,7 +27,10 @@ query(
   $number: Int!,
   $commentsCursor: String,
   $reviewsCursor: String,
-  $threadsCursor: String
+  $reviewThreadsCursor: String,
+  $commentsActive: Boolean!,
+  $reviewsActive: Boolean!,
+  $reviewThreadsActive: Boolean!
 ) {
   repository(owner: $owner, name: $repo) {
     pullRequest(number: $number) {
@@ -37,7 +40,7 @@ query(
       state
 
       # Top-level "Conversation" comments (issue comments on the PR)
-      comments(first: 100, after: $commentsCursor) {
+      comments(first: 100, after: $commentsCursor) @include(if: $commentsActive) {
         pageInfo { hasNextPage endCursor }
         nodes {
           id
@@ -49,7 +52,7 @@ query(
       }
 
       # Review submissions (Approve / Request changes / Comment), with body if present
-      reviews(first: 100, after: $reviewsCursor) {
+      reviews(first: 100, after: $reviewsCursor) @include(if: $reviewsActive) {
         pageInfo { hasNextPage endCursor }
         nodes {
           id
@@ -61,7 +64,7 @@ query(
       }
 
       # Inline review threads (grouped), includes resolved state
-      reviewThreads(first: 100, after: $threadsCursor) {
+      reviewThreads(first: 100, after: $reviewThreadsCursor) @include(if: $reviewThreadsActive) {
         pageInfo { hasNextPage endCursor }
         nodes {
           id
@@ -111,82 +114,32 @@ def _ensure_gh_authenticated() -> None:
     try:
         _run(["gh", "auth", "status"])
     except RuntimeError:
-        print("run `gh auth login` to authenticate the GitHub CLI", file=sys.stderr)
-        raise RuntimeError("gh auth status failed; run `gh auth login` to authenticate the GitHub CLI") from None
-
-
-def gh_pr_view_json(fields: str) -> dict[str, Any]:
-    # fields is a comma-separated list like: "number,headRepositoryOwner,headRepository"
-    return _run_json(["gh", "pr", "view", "--json", fields])
+        raise RuntimeError("gh auth status failed. Check GitHub access and authentication.") from None
 
 
 def get_current_pr_ref() -> tuple[str, str, int]:
-    """
-    Resolve the PR for the current branch (whatever gh considers associated).
-    Works for cross-repo PRs too, by reading head repository owner/name.
-    """
-    pr = gh_pr_view_json("number,headRepositoryOwner,headRepository")
-    owner = pr["headRepositoryOwner"]["login"]
-    repo = pr["headRepository"]["name"]
-    number = int(pr["number"])
-    return owner, repo, number
-
-
-def gh_api_graphql(
-    owner: str,
-    repo: str,
-    number: int,
-    comments_cursor: str | None = None,
-    reviews_cursor: str | None = None,
-    threads_cursor: str | None = None,
-) -> dict[str, Any]:
-    """
-    Call `gh api graphql` using -F variables, avoiding JSON blobs with nulls.
-    Query is passed via stdin using query=@- to avoid shell newline/quoting issues.
-    """
-    cmd = [
-        "gh",
-        "api",
-        "graphql",
-        "-F",
-        "query=@-",
-        "-F",
-        f"owner={owner}",
-        "-F",
-        f"repo={repo}",
-        "-F",
-        f"number={number}",
-    ]
-    if comments_cursor:
-        cmd += ["-F", f"commentsCursor={comments_cursor}"]
-    if reviews_cursor:
-        cmd += ["-F", f"reviewsCursor={reviews_cursor}"]
-    if threads_cursor:
-        cmd += ["-F", f"threadsCursor={threads_cursor}"]
-
-    return _run_json(cmd, stdin=QUERY)
+    """The PR number belongs to the repository in its URL, even for a fork."""
+    pr = _run_json(["gh", "pr", "view", "--json", "number,url"])
+    parts = urlsplit(pr["url"]).path.strip("/").split("/")
+    if len(parts) < 4 or parts[-2:] != ["pull", str(pr["number"])]:
+        raise RuntimeError("Cannot identify the pull request repository from the GitHub URL")
+    return parts[-4], parts[-3], int(pr["number"])
 
 
 def fetch_all(owner: str, repo: str, number: int) -> dict[str, Any]:
-    conversation_comments: list[dict[str, Any]] = []
-    reviews: list[dict[str, Any]] = []
-    review_threads: list[dict[str, Any]] = []
+    pages: dict[str, list[dict[str, Any]]] = {"comments": [], "reviews": [], "reviewThreads": []}
+    cursors: dict[str, str | None] = dict.fromkeys(pages)
+    pr_meta = None
 
-    comments_cursor: str | None = None
-    reviews_cursor: str | None = None
-    threads_cursor: str | None = None
-
-    pr_meta: dict[str, Any] | None = None
-
-    while True:
-        payload = gh_api_graphql(
-            owner=owner,
-            repo=repo,
-            number=number,
-            comments_cursor=comments_cursor,
-            reviews_cursor=reviews_cursor,
-            threads_cursor=threads_cursor,
-        )
+    while cursors:
+        cmd = ["gh", "api", "graphql", "-F", "query=@-", "-f", f"owner={owner}",
+               "-f", f"repo={repo}", "-F", f"number={number}"]
+        for field in pages:
+            active = "true" if field in cursors else "false"
+            cmd.extend(["-F", f"{field}Active={active}"])
+            if cursor := cursors.get(field):
+                cmd.extend(["-f", f"{field}Cursor={cursor}"])
+        payload = _run_json(cmd, stdin=QUERY)
 
         if "errors" in payload and payload["errors"]:
             raise RuntimeError(f"GitHub GraphQL errors:\n{json.dumps(payload['errors'], indent=2)}")
@@ -202,27 +155,24 @@ def fetch_all(owner: str, repo: str, number: int) -> dict[str, Any]:
                 "repo": repo,
             }
 
-        c = pr["comments"]
-        r = pr["reviews"]
-        t = pr["reviewThreads"]
-
-        conversation_comments.extend(c.get("nodes") or [])
-        reviews.extend(r.get("nodes") or [])
-        review_threads.extend(t.get("nodes") or [])
-
-        comments_cursor = c["pageInfo"]["endCursor"] if c["pageInfo"]["hasNextPage"] else None
-        reviews_cursor = r["pageInfo"]["endCursor"] if r["pageInfo"]["hasNextPage"] else None
-        threads_cursor = t["pageInfo"]["endCursor"] if t["pageInfo"]["hasNextPage"] else None
-
-        if not (comments_cursor or reviews_cursor or threads_cursor):
-            break
+        for field, previous in list(cursors.items()):
+            page = pr[field]
+            pages[field].extend(page.get("nodes") or [])
+            info = page["pageInfo"]
+            if not info["hasNextPage"]:
+                del cursors[field]
+                continue
+            cursor = info["endCursor"]
+            if not cursor or cursor == previous:
+                raise RuntimeError(f"GitHub returned a missing or unchanged cursor for {field}")
+            cursors[field] = cursor
 
     assert pr_meta is not None
     return {
         "pull_request": pr_meta,
-        "conversation_comments": conversation_comments,
-        "reviews": reviews,
-        "review_threads": review_threads,
+        "conversation_comments": pages["comments"],
+        "reviews": pages["reviews"],
+        "review_threads": pages["reviewThreads"],
     }
 
 

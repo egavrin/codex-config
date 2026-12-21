@@ -3,4 +3,4 @@ interface:
   short_description: "Resolve GitHub PR review comments"
   icon_small: "./assets/github-small.svg"
   icon_large: "./assets/github.png"
-  default_prompt: "Address all actionable GitHub PR review comments in this branch. Summarize the changes."
+  default_prompt: "Use $gh-address-comments to address all actionable GitHub PR review comments in this branch. Summarize the changes."

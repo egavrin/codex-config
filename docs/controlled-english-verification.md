@@ -1,5 +1,7 @@
 # Controlled English migration evidence
 
+This record describes the original migration. See the [December skill inventory](skill-refresh.md) for the current layout.
+
 This report records the migration on 2026-10-09.
 It distinguishes structural tests, language examination, and requirement preservation.
 These checks do not establish ASD-STE100 compliance or general model reliability.

@@ -163,7 +163,7 @@ try:
     assert requests and not any(item['authorization'] for item in requests), requests
     (root / 'requests.json').write_text(json.dumps(requests, indent=2))
     (root / 'result.json').write_text(json.dumps({'status': 'PASS', 'upstream_revision':
-        'cb63e8ee4c27d40f47999c96e75b18bd5816b249', 'fixture_revision': git('rev-parse', 'HEAD'),
+        'ba8cc3b71912f458f1b34700a2fc22d15d714052', 'fixture_revision': git('rev-parse', 'HEAD'),
         'checks': len(records), 'indexed_paths': sorted(indexed), 'endpoint':
         f'http://127.0.0.1:{server.server_port}', 'limit': 'Synthetic embeddings, no commit-policy enforcement.'}, indent=2))
     print(f'PASS: {len(records)} commands; evidence: {root}')

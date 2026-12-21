@@ -20,14 +20,19 @@ than assuming online documentation matches the installed release.
 ```bash
 python3 ~/.codex/skills/claude-collab/scripts/bridge.py doctor
 python3 ~/.codex/skills/claude-collab/scripts/bridge.py sync-skills
-python3 ~/.codex/skills/claude-collab/scripts/bridge.py preflight --mode review --packet /absolute/private/packet.json
+python3 ~/.codex/skills/claude-collab/scripts/bridge.py preflight --model fable --mode review --packet /absolute/private/packet.json
 python3 ~/.codex/skills/claude-collab/scripts/bridge.py preflight --mode patch --packet /absolute/private/packet.json
-python3 ~/.codex/skills/claude-collab/scripts/bridge.py run --mode review --packet /absolute/private/packet.json
+python3 ~/.codex/skills/claude-collab/scripts/bridge.py run --model fable --mode review --packet /absolute/private/packet.json
 python3 ~/.codex/skills/claude-collab/scripts/bridge.py run --mode patch --packet /absolute/private/packet.json
 ```
 
-`--claude-bin /absolute/path` goes before the action when selecting a specific
-installed executable or a fake executable for testing. `run --idle-timeout SECONDS`
+Use the same model, mode, and file for each `preflight` and `run` pair.
+Both actions accept `--model opus` (default) or `--model fable`. The nine packet fields stay unchanged.
+The CLI resolves the alias. Check `reported_models` for the actual version.
+`doctor` verifies CLI capabilities and subscription login. It does not test model access or request initialization.
+[Noninteractive Fable](https://code.claude.com/docs/en/model-config#fable-and-usage-credits) can use previously enabled usage credits without a prompt.
+
+Place `--claude-bin /absolute/path` before the action to select an installed CLI or test fixture. `run --idle-timeout SECONDS`
 (default 900, `--timeout` is a compatibility alias) measures inactivity since
 meaningful model progress, including the initial wait before generation. There is
 no default total wall-clock limit. `--total-timeout SECONDS` sets an optional total
@@ -51,7 +56,7 @@ Stderr is
 counted and discarded. Nonempty text/thinking deltas and a first completed assistant message count as model progress.
 A `thinking_tokens` system event also counts when `estimated_tokens` is a positive integer that is
 strictly larger than the last accepted value. The helper accepts estimates only after a validated
-Opus `message_start`. Each new `message_start` resets the comparison. Zero never counts as progress or renews inactivity, including after a new `message_start`. Booleans, other non-integers,
+`message_start` for the selected family. Each new `message_start` resets the comparison. Zero never counts as progress or renews inactivity, including after a new `message_start`. Booleans, other non-integers,
 negative values, repeated values, and smaller values do not count and do not renew inactivity.
 Initialization, pings, retries, blank lines, empty deltas, and stderr do not count. Final success is conditional on an explicit success
 result, `is_error: false`, a clean CLI exit, and the existing answer validation.
@@ -151,7 +156,10 @@ described above.
 Manually inspect selected content too: no detector recognizes all secrets or private data.
 Do not redact a required technical fact silently. Report the resulting uncertainty.
 
-Packet contents go through stdin. The CLI runs in a fresh private temporary directory with safe/restricted mode and empty tools. It uses empty setting sources, empty explicit settings and MCP configuration, and disabled slash commands. It uses a fixed bounded system prompt and explicit Opus High. It emits verbose stream JSON with partial messages. It has no session persistence, uses plan permissions, and runs for one turn.
+Packet contents go through stdin. The CLI runs in a private temporary directory with `--safe-mode`, `--restricted`, and an empty tool list.
+It excludes ambient setting sources, MCP servers, and slash commands. It applies the plugin exclusions below through process-local `--settings`.
+It uses a fixed system prompt, the selected model, High effort, and verbose stream JSON with partial messages.
+It uses plan permissions for one turn without session persistence.
 
 Administrator-managed policy can still apply according to Claude's
 CLI contract. Session isolation does not modify global settings. The child environment uses a small allowlist for home, executable search, locale, temporary directory, and user identity. It does not inherit API keys, OAuth overrides, provider configuration, proxies, or runtime injection variables. Keychain OAuth remains available.
@@ -160,18 +168,20 @@ CLI contract. Session isolation does not modify global settings. The child envir
 
 Claude returns a JSON object with exactly `explanation` and `diff` strings inside
 the final CLI stream result. Review mode must have an empty `diff`. Patch mode accepts an
-empty diff when no changes are needed. Malformed results fail explicitly. Any
-reported non-Opus model in initialization, message, or final telemetry causes failure.
+empty diff when no changes are needed. Malformed results fail explicitly.
+Initialization, each message, and final model usage must agree with the requested family.
+Require a resolved Claude model ID in a message or the final usage data.
+Reject missing evidence, mixed families, malformed usage, and an unexpected family. Never infer the actual model from the prompt.
 Initialization rejects reported tools and MCP servers.
 
-Plugin metadata is allowed
-only for the two built-ins observed with Claude 2.1.295 safe mode:
+Claude Code 2.1.353 also loads `cc-plugin-flag-gate`, `cc-plugin-flag`, `cc-plugin-privacy`, and `cc-plugin-verbs` in safe mode.
+The helper disables their `@builtin` entries for authentication and inference. It leaves the user's settings unchanged.
+The only accepted plugin names are
 `cc-plugin-agents-md` and `cc-plugin-plugin-authoring`, each with its matching
 `NAME@builtin` source. Custom plugins, unknown built-ins, and mismatched sources
 fail closed. Built-in metadata does not authorize tools, scripts, or more scope.
 For an installed CLI with different built-ins, supply evidence and an explicit
-compatibility update. The requested model is always recorded.
-A CLI that omits model telemetry cannot independently prove its resolved alias.
+compatibility update. Keep the existing restrictions until you verify the new CLI.
 
 Supported patches use standard `--- a/PATH` / `+++ b/PATH` headers and
 unified text hunks, with optional `diff --git a/PATH b/PATH` headers. For example:
@@ -241,13 +251,14 @@ The black-box fake executable suite covers successful reviews and patches, text 
 python3 ~/.codex/skills/claude-collab/scripts/test_bridge.py
 ```
 
+Use `--case models` to check Opus, Fable, plugin exclusions, model evidence, and cleanup after CLI exit.
 For the built-in/custom plugin isolation regression use `--case init`.
 For preflight, thinking-token estimate progress, event counts, failure codes, and CLI version checks,
 use `--case reliability`. These cases also cover the exact 256 KiB boundary and rejected paths,
 policies, and Ponytail levels without CLI calls or skill synchronization.
 For streaming/watchdog checks use `--case stream` (scaled subsecond budgets keep
 the suite cheap, the healthy stream outlives its inactivity budget through actual
-deltas). These cases also cover large stdin, fragmented lines, stalls, stderr and heartbeat spam, cancellation descendants, and output bounds. They cover missing/incomplete finals, non-Opus telemetry, CLI errors, explicit total budgets, and post-result exit stalls.
+deltas). These cases also cover large stdin, fragmented lines, stalls, stderr and heartbeat spam, cancellation descendants, and output bounds. They cover missing/incomplete finals, model mismatches, CLI errors, explicit total budgets, and post-result exit stalls.
 
 For a narrow implementation smoke use `--case review`. `--case repair` exercises
 the alias, sibling-document, unified-diff, and failure-evidence regressions. The printed private
@@ -256,7 +267,7 @@ observed results, and saved per-case evidence.
 
 The root owns the full suite.
 
-For two real Opus acceptance requests, create a private temporary Git repository. Put `helo\n` in `greeting.txt`. Save the example packet above with the repository's real absolute project root. First request review with acceptance criterion
+For an explicitly requested live check with the selected model, create a private temporary Git repository. Put `helo\n` in `greeting.txt`. Save the example packet above with the repository's real absolute project root. First request review with acceptance criterion
 “Identify the misspelling and propose hello; do not edit.” Read the explanation.
 For the second request, set the objective to “Replace helo with hello in greeting.txt; return the unified diff”. Set the criterion to “greeting.txt contains exactly hello followed by one newline.” Use patch mode.
 
@@ -266,6 +277,25 @@ Never send them automatically when installing or validating the helper.
 
 For native shared-skill discovery, start a normal interactive Claude session. Use its local `/skills` listing. Exit before you submit a model prompt. Make sure that shared skill names appear. This check is separate from the safe-mode bridge,
 which deliberately disables native discovery and transmits explicit bundles.
+
+## Claude Code MCP agents
+
+A Claude Code `Agent` call is a separate route for an explicit request that needs tools.
+The [Claude MCP server](https://code.claude.com/docs/en/mcp#use-claude-code-as-an-mcp-server) rejects `--restricted` in 2.1.353.
+A client filter for `Agent` limits top-level calls only. The `Explore` role does not enforce filesystem isolation.
+Never treat this route as a fallback for the restricted helper.
+
+Use an approved, isolated workspace that contains only the permitted files.
+Check subscription login in the sanitized environment. Exclude API credentials and provider overrides.
+Use a fresh server in that environment. Keep user settings, external MCP servers, hooks, and plugins out of the request.
+If the task requires isolation that the server cannot provide, stop and report that limit.
+
+Inspect `tools/list` for `Agent`, the requested model, effort, and role.
+For read-only exploration, use `subagent_type: Explore`, `model: opus` or `model: fable`, and `effort: high`.
+Include the exact scope, mandatory instructions, checks, and stop condition in the prompt.
+Set a finite deadline. Close only the server that you started.
+Verify the result, model identity, tool use, and file state independently. Report missing evidence.
+Keep local session traces private. This route can retain history.
 
 ## Ownership and provenance
 

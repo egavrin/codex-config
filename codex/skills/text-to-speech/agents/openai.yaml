@@ -1,0 +1,6 @@
+interface:
+  display_name: "Text to Speech"
+  short_description: "Create speech with ElevenLabs voice models"
+  default_prompt: "Use $text-to-speech to make a voiceover from this script with ElevenLabs."
+policy:
+  allow_implicit_invocation: true

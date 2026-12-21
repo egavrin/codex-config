@@ -1,129 +1,90 @@
 # Ponytail installation
 
-This setup installs the unchanged upstream Ponytail plugin for Codex and ordinary Claude Code sessions.
-The compatibility policy preserves the existing writing, verification, scope, and routing requirements.
+Codex and ordinary Claude Code sessions use the same local build of [Ponytail 5.4.0](https://github.com/DietrichGebert/ponytail/tree/4b36f09c2754e7663f93afe1ee8b79b684e59356).
+The [source lock](ponytail-source-lock.json) covers the original 230 files at revision `4b36f09c2754e7663f93afe1ee8b79b684e59356`.
+The original [MIT license](ponytail-upstream-LICENSE) applies.
 
-## Source
+## Local build
 
-Repository: https://github.com/DietrichGebert/ponytail
-Version: 5.1.0
-Revision: 9b58c1ffb790c075ca32e70a89cf1d80588f4abf
-License: MIT, Copyright (c) 2026 DietrichGebert.
+Keep the clean, detached checkout at `~/.codex/third-party/ponytail`.
+Both plugin managers use the local catalogue at `~/.codex/marketplaces/ponytail-pinned`.
+Build its plugin directory from the pinned tree. Do not copy plugin caches or trust records between machines.
 
-The source checkout is ~/.codex/third-party/ponytail.
-Claude registers that directory as the ponytail marketplace.
-Codex registers a local catalogue wrapper that points to the same checkout.
-The wrapper avoids the upstream Codex catalogue entry that points to remote main.
-It leaves upstream files unchanged.
+On the tested Mac, the login shell found a Node executable with a missing library.
+The other shell found a Bun shim. It exited successfully without supplying hook context.
+The [launcher patch](ponytail-node24.patch) selects the working Homebrew Node 24 binary for three hook commands.
+The patch also labels both plugin manifests `5.4.0+node24.1` to distinguish the build from the stock version.
+All upstream skills, scripts, and the source checkout remain unchanged. Other shell commands keep their own Node selection.
 
-The checkout stays detached at the reviewed revision.
-Claude's user marketplace entry sets autoUpdate to false.
-Codex uses a local marketplace, with no remote branch to update.
-The plugin managers may keep independent installed copies.
-Their registered source remains the same pinned checkout.
+## Restore
 
-## Instructions and commands
+Restore the [catalogue](../codex/marketplaces/ponytail-pinned/.claude-plugin/marketplace.json) and [compatibility policy](../codex/ponytail-policy.md) first.
+Use the following commands from the configuration repository on a Mac with the same Node path.
+If the checkout already exists, confirm its revision and clean status before reuse.
+If a local distribution or symlink already exists, preserve it before replacement.
+On a different host, review the executable path and adjust the patch before building.
 
-Read [the compatibility policy](../codex/ponytail-policy.md) when Ponytail applies.
-The six upstream skills remain unchanged.
-No duplicate copies are added to the shared user-skill library.
-Existing shared skill links and discovery roots remain unchanged.
+```sh
+(
+  set -eu
+  source_dir="$HOME/.codex/third-party/ponytail"
+  catalogue="$HOME/.codex/marketplaces/ponytail-pinned"
+  revision=4b36f09c2754e7663f93afe1ee8b79b684e59356
+  patch_file="$PWD/docs/ponytail-node24.patch"
+  /opt/homebrew/opt/node@24/bin/node --version
+  if [ ! -e "$source_dir" ]; then
+    git clone --branch v5.4.0 --depth 1 https://github.com/DietrichGebert/ponytail.git "$source_dir"
+    git -C "$source_dir" checkout --detach "$revision"
+  fi
+  test "$(git -C "$source_dir" rev-parse HEAD)" = "$revision"
+  test -z "$(git -C "$source_dir" status --porcelain)"
+  test -f "$catalogue/.claude-plugin/marketplace.json"
+  mkdir "$catalogue/ponytail"
+  git -C "$source_dir" archive "$revision" | tar -xf - -C "$catalogue/ponytail"
+  cd "$catalogue/ponytail"
+  git apply --no-index --check "$patch_file"
+  git apply --no-index "$patch_file"
+)
+```
 
-Codex exposes the plugin namespace:
-- $ponytail:ponytail
-- $ponytail:ponytail-review
-- $ponytail:ponytail-audit
-- $ponytail:ponytail-debt
-- $ponytail:ponytail-gain
-- $ponytail:ponytail-help
+After a successful build, register the local catalogue if needed. Install the plugin at user scope.
 
-Claude exposes the corresponding /ponytail:skill-name commands.
-The upstream aliases include /ponytail and /ponytail-review.
+```sh
+catalogue="$HOME/.codex/marketplaces/ponytail-pinned"
+codex plugin marketplace add "$catalogue"
+codex plugin add ponytail@ponytail
+claude plugin marketplace add "$catalogue" --scope user
+claude plugin install ponytail@ponytail --scope user
+```
 
-The default mode is full.
-The core command accepts lite, full, ultra, and off.
-Review, audit, debt, gain, and help are one-shot skills.
-They do not change the core mode.
-The off mode does not disable the existing instructions.
+For an existing Claude installation, use `claude plugin update ponytail@ponytail --scope user`.
+Merge the [Claude settings fragment](../claude/ponytail-settings.json) with existing user settings.
+Adjust the local directory path. Keep automatic updates and the new Claude task ledger disabled.
+The configuration supplies no webhook or status line. Check both plugin versions after installation.
 
-## Hook review
+## Native hook review
 
-The actual manifest contains three events:
-SessionStart, SubagentStart, and UserPromptSubmit.
-Codex requires native review and trust before non-managed hooks run.
-Open /hooks, inspect the installed Ponytail definitions, and trust their current hashes.
-Do not bypass hook trust.
+Restart Claude Code and open a fresh Codex session.
+In Codex, open `/hooks` and inspect the three Ponytail definitions.
+Trust the current hashes there only after reviewing the commands.
+Updates can require another review. The [Codex hook guide](https://learn.chatgpt.com/docs/hooks) describes the trust flow.
 
-Changed definitions require renewed review.
-Installation and activation are separate states.
-
-The native hooks/list response reports these installed definitions:
-
-| Event | Native hash | State |
+| Event | Script under the installed plugin | Timeout |
 | --- | --- | --- |
-| sessionStart | sha256:7ee5d5ae1f4a9e55f1f429f2960c2f9f32293f198c0e8e2e42b2fb3b4eeda142 | trusted |
-| userPromptSubmit | sha256:8c9efc5a5e649c8cdca3f0b7bf4cba81d9717d1bc930c7dbc18b6efd66c7c58c | trusted |
-| subagentStart | sha256:7954d675ef3bafd5e5a6073ae51d7de57a08f21340f241c332f99078e955675d | trusted |
+| `SessionStart` | `hooks/ponytail-activate.js` | 15 s |
+| `SubagentStart` | `hooks/ponytail-subagent.js` | 15 s |
+| `UserPromptSubmit` | `hooks/ponytail-mode-tracker.js` | 15 s |
 
+Use `$ponytail:ponytail` in Codex or `/ponytail:ponytail` in Claude.
+The core accepts `lite`, `full`, `ultra`, and `off`. The default is `full`.
+Concurrent sessions in one project can share mode state. Existing engineering and writing rules still apply in `off`.
+Review, audit, debt, gain, and help are one-shot commands.
+Use `ponytail-task-to-pr` only on an explicit request. Its instructions cannot authorize a push or a review post.
 
-The latest native registry reports all three definitions as trusted.
-No hook-trust bypass or database edit formed part of this task.
-Fresh-session tests examine whether they execute.
+## Restricted companion
 
-The upstream mode state has a known limit.
-Concurrent sessions in the same project can share one mode.
-The compatibility policy does not change that upstream behavior.
-
-## Companion
-
-The restricted Claude companion does not execute plugin hooks or scripts.
-Selected upstream instructions reach it as text from the verified pinned source.
-The existing input packet schema, authentication, tools, supervision, and acceptance remain unchanged.
-The complete packet includes the selected instructions, compatibility policy, and required references.
-The existing 256 KiB limit still applies.
-
-No selected plugin means that its checkout is unnecessary for the request.
-
-## Updates and restoration
-
-Preserve existing settings before restoration.
-Clone the source repository into the stated checkout path.
-Check out the recorded revision with a detached HEAD.
-Register the checkout path in Claude.
-Merge claude/ponytail-settings.json into user settings without replacing existing fields.
-
-Restore the Codex catalogue wrapper.
-Create its ponytail symlink to ~/.codex/third-party/ponytail, then register the wrapper.
-Install ponytail@ponytail with Claude user scope and Codex global scope.
-Restore the compatibility instructions and companion changes from this snapshot.
-Review hook definitions in the native trust flow after installation.
-
-Do not restore another machine's hook-trust database.
-
-Review a new revision before an update.
-Compare source hashes, inspect changed hooks, and repeat the acceptance checks.
-Refresh only this marketplace and plugin.
-Do not upgrade unrelated plugins.
-
-## Verification
-
-The upstream suite passed 127 main tests and 28 Pi-extension tests.
-It ran in an isolated home with the existing bundled Python runtime.
-Initial CSV checks failed because the selected Python lacked pandas.
-The corrected test environment passed without changing upstream code.
-
-Twenty-two isolated hook workflows passed through the current launcher.
-They cover both hosts, four modes, subagent context, and one-shot commands.
-The hooks changed no project files.
-
-These results do not establish savings or general model reliability.
-The published benchmark describes different test conditions.
-
-The bridge suite passed 103 workflow cases.
-The new tests failed against the old helper before implementation.
-A real-source gain check exposed a README navigation defect.
-Its regression failed before the focused repair and passed afterward.
-All six real upstream selections now bundle successfully.
-
-Only the existing skill reader and packet builder changed.
-Authentication, isolation, streaming, patch acceptance, and shared synchronization functions stayed unchanged.
+The companion reads six allowed skill texts from the clean checkout.
+The [registry](../codex/skills/claude-collab/references/ponytail-source.json) checks names and hashes.
+It excludes `ponytail-task-to-pr`, which requires tools.
+The companion includes the local policy and required references within the 256 KiB packet limit.
+It runs no plugin hooks or scripts. See the [verification record](skill-refresh.md) for the tested scope.

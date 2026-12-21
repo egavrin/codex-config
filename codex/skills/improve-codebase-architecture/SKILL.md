@@ -22,7 +22,8 @@ Inspect the smallest connected surface needed to substantiate architectural fric
 
 Use the deletion test carefully. If complexity disappears with the module, the module can be redundant forwarding. If complexity appears again across callers, the module provides useful depth. Do not mistake file count or small functions alone for architectural harm. Preserve existing behavior and contracts when evaluating refactors.
 
-Investigate directly unless the active AGENTS routing calls for delegation. Follow that routing and its ownership, model, concurrency, and acceptance rules. This skill makes no subagent mandatory.
+Investigate directly by default. If the active routing rules justify delegation, give the investigator fresh context and a bounded evidence question.
+Keep the applicable ownership, model, concurrency, and acceptance rules.
 
 ## Present evidenced candidates
 

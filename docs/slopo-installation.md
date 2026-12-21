@@ -7,12 +7,12 @@ The rule is an agent instruction, not a Git hook.
 
 ## Installation
 
-The installed CLI is Slopo 0.9.0 from revision `cb63e8ee4c27d40f47999c96e75b18bd5816b249`.
+The installed CLI is Slopo 0.9.1 from revision `ba8cc3b71912f458f1b34700a2fc22d15d714052`.
 The [source lock](slopo-source-lock.json) records the pinned source, dependencies, skill hashes, and model digest.
 The distribution uses an isolated uv environment with Python 3.12.
 
 ```sh
-uv tool install --python python3.12 'slopo @ git+https://github.com/rafal-qa/slopo@cb63e8ee4c27d40f47999c96e75b18bd5816b249'
+uv tool install --python python3.12 'slopo @ git+https://github.com/rafal-qa/slopo@ba8cc3b71912f458f1b34700a2fc22d15d714052'
 OLLAMA_HOST=127.0.0.1:11434 ollama pull unclemusclez/jina-embeddings-v2-base-code:latest
 ```
 
@@ -70,10 +70,10 @@ Plan Mode permits proposals only, without indexing, embeddings, or commits.
 
 ## Verification and limits
 
-Verification results are recorded in [slopo-verification.json](slopo-verification.json).
-Private output and repeatable host checks stay under `~/.codex/verification/slopo-install-20261026`.
-The snapshot excludes databases, reports, raw host events, credentials, and model weights.
-No commit or push forms part of this installation.
+The [original October verification](slopo-verification.json) covers version 0.9.0.
+The [December refresh](skill-refresh.md) records the 0.9.1 checks.
+The [current lock](slopo-source-lock.json) identifies the installed release and dependencies.
+Keep databases, reports, raw host events, credentials, and model weights outside this repository.
 
 Slopo supplies similarity candidates, not proof of unnecessary duplication.
 Unsupported syntax, parser failures, and code below or above upstream size limits can leave coverage gaps.

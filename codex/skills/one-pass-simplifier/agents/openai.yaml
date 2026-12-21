@@ -1,0 +1,6 @@
+interface:
+  display_name: "One-Pass Simplifier"
+  short_description: "Make one verified, behavior-preserving cleanup"
+  default_prompt: "Use $one-pass-simplifier to find and verify one small simplification in this repository."
+policy:
+  allow_implicit_invocation: true

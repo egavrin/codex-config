@@ -65,4 +65,4 @@ megacave:
 
 - [`SKILL.md`](./SKILL.md): full LLM-facing instructions
 - [`../ultracave/`](../ultracave/) and [`../megacave/`](../megacave/): the sibling skills
-- [Caveman README](../../README.md): repo overview, install, benchmarks
+- [Caveman README](https://github.com/JuliusBrussee/caveman/blob/35c0b3066f039a5e49f07faec2585270da15e37f/README.md): repo overview, install, benchmarks

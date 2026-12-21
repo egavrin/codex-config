@@ -28,49 +28,47 @@ Claude imports the same files through [personal instructions](claude/CLAUDE.md).
 Every companion request includes the profile, rule map, and terms.
 The complete bundle must fit the existing 256 KiB packet limit.
 
-The snapshot contains 25 user skills across two discovery roots:
+## Skill inventory
 
-- `codex/skills/` contains 17 user skills, including the Film Studio snapshot.
-- `agents/skills/` contains eight Runpod skills.
-- `claude/CLAUDE.md` contains personal Claude instructions.
+This snapshot contains 18 public skills in `codex/skills/`.
+A local link supplies the nineteenth skill from a private checkout.
+Use the [Film Studio restore guide](docs/film-studio-workflow.md) to create it.
+Keep private project instructions, plugin caches, system skills, and provider-managed files outside this repository.
 
-The live Film Studio skill remains linked to its original repository.
-The snapshot contains its files so that publication does not depend on an external link.
-No Film Studio commit or push forms part of this update.
-Built-in skills, plugin caches, and Claude's provider-managed `synced` directory remain outside this snapshot.
+After restoration, run the [shared link procedure](#shared-skills-and-explicit-claude-requests).
+Start new Codex and Claude sessions to refresh discovery.
+The [skill verification record](docs/skill-refresh.md) lists the sources, checks, and limits.
 
-To restore the added discovery root and personal Claude instructions, first preserve existing destination files.
-Then copy `agents/skills/` to `~/.agents/skills/` and `claude/CLAUDE.md` to `~/.claude/CLAUDE.md`.
-Review independent Claude instructions before replacement.
-Run the bridge's `sync-skills` action after the Codex user skills are installed.
-Keep existing independent Claude skills when names conflict.
-Start new Codex and Claude sessions to load persistent instructions.
+## Runpod plugin
+
+Use one Codex installation of [Runpod](https://github.com/runpod/runpod-plugins-official).
+Version 2.6.0 supplies 18 skills. Do not restore the older eight personal copies.
+Use `$runpod:runpod-flash` for the former `$flash` and `$runpod:runpod-companion-clis` for `$companion-clis`.
+For the six unchanged names, add the plugin namespace. For example, use `$runpod:runpodctl`.
+
+If the marketplace or plugin is missing, run the corresponding command.
+
+```sh
+codex plugin marketplace add https://github.com/runpod/runpod-plugins-official.git
+codex plugin add runpod@runpod
+```
+
+Check the installed version before use. The marketplace can publish newer releases.
+On an older installation, compare personal skills with the plugin before retiring duplicates.
+Preserve independent skills with the same names.
 
 ## Ponytail plugin
 
-The pinned upstream Ponytail 5.1.0 plugin is installed for Codex and Claude.
-Read [the installation guide](docs/ponytail-installation.md) for source, modes, hooks, restoration, and verification.
+Codex and Claude use Ponytail 5.4.0 with a [Node 24 launcher patch](docs/ponytail-node24.patch).
+The [installation guide](docs/ponytail-installation.md) covers restoration, the local build, hook trust, and verification.
 The [compatibility policy](codex/ponytail-policy.md) preserves existing writing and engineering requirements.
-The companion reads selected upstream instructions from the verified source.
-It executes no Ponytail scripts or hooks.
-The [source lock](docs/ponytail-source-lock.json) records the reviewed revision and file hashes.
-
-## Graphify code discovery
-
-Graphify 0.9.95 is installed globally from revision `92741d162b2094ffc2fed58cfbd8ee823e9da62c`.
-Codex and ordinary Claude sessions share the [Graphify skill](codex/skills/graphify/SKILL.md).
-Its trigger covers architecture, dependency tracing, and substantial repository discovery.
-Tiny edits at known locations use direct source searches.
-
-The launcher uses local code-only extraction, guarded queries, and nonblocking per-project locks.
-It uses no model backend, API keys, hooks, watcher, or MCP service.
-Read [installation and verification](docs/graphify-installation.md) for restoration, evidence, and limitations.
-The [source lock](docs/graphify-source-lock.json) records the revision, dependencies, and adapted file hashes.
+The restricted companion reads six selected skills from the [pinned source](docs/ponytail-source-lock.json).
+It executes no plugin scripts or hooks.
 
 ## Mandatory Slopo commit review
 
 Codex and ordinary Claude sessions must use the shared [Slopo review skill](codex/skills/slopo-review/SKILL.md) before commits and amendments.
-The installed Slopo 0.9.0 CLI uses local Ollama code embeddings with 768 dimensions.
+The installed Slopo 0.9.1 CLI uses local Ollama code embeddings with 768 dimensions.
 Failed checks, unresolved actionable new duplication, and partial staging block agent commits.
 Manual commits and Git hooks remain unchanged.
 Read [installation and verification](docs/slopo-installation.md) for restoration, scope, and limits.
@@ -102,11 +100,11 @@ The [source lock](docs/slopo-source-lock.json) records the pinned revision, depe
 - `codex/rules/` — local command-execution rules.
 - `codex/skills/` — selected user skills: `gh-address-comments`, `gh-fix-ci`,
   `hatch-pet`, `repo-modernizer`, `code-simplifier`, `codebase-design`,
-  `improve-codebase-architecture`, `writing-for-agents`, `claude-collab`, `graphify`,
-  `slopo-review`, `state-machine-review`, `untangle-codebase`, `film-studio-workflow`,
+  `improve-codebase-architecture`, `writing-for-agents`, `claude-collab`,
+  `slopo-review`, `state-machine-review`, `untangle-codebase`, `level-design`,
+  `one-pass-simplifier`, `text-to-speech`,
   `caveman`, `ultracave`, and `megacave`,
   including their scripts, resources, provenance, and bundled licenses where present.
-- `agents/skills/` — eight Runpod skills from the existing `~/.agents/skills` discovery root.
 - `claude/` — personal instructions with shared profile imports.
 - `docs/controlled-english-verification.md` — migration checks, limitations, and reproduction commands.
 
@@ -119,9 +117,8 @@ The [October 21 routing audit](docs/claude-routing-audit-20261021.md) remains hi
 
 The repository intentionally excludes authentication data, tokens, task
 history, databases, memories, attachments, automations, downloaded plugins,
-system skills, and other project-specific instructions. The requested Film Studio
-skill snapshot is included. The assets for the selected `custom:rivet` pet are not included;
-only its selection remains in the configuration snapshot.
+system skills, and private project instructions. The configuration records the
+`custom:rivet` pet selection. Its assets stay local.
 
 The global guide favors the simplest maintainable solution that meets the
 requirements, existing project facilities, and suitable maintained libraries.
@@ -625,13 +622,13 @@ hidden/system directories and plugin caches.
 | [codebase-design](codex/skills/codebase-design/SKILL.md) | Evaluate module interfaces, architectural seams, dependencies, and alternatives. |
 | [improve-codebase-architecture](codex/skills/improve-codebase-architecture/SKILL.md) | Find evidenced architecture improvements and present a visual report. |
 | [writing-for-agents](codex/skills/writing-for-agents/SKILL.md) | Improve skills, AGENTS.md, and linked agent instructions without dropping requirements. |
-| [claude-collab](codex/skills/claude-collab/SKILL.md) | Send explicit packages to Claude Opus High. Codex owns acceptance. |
+| [claude-collab](codex/skills/claude-collab/SKILL.md) | Request an Opus or Fable review or patch. Codex owns acceptance. |
 
 The first four skills allow automatic selection and explicit invocation. Claude Collab keeps `allow_implicit_invocation: false`.
 Companion calls require an explicit request. For example:
 
 ```text
-Use $claude-collab and $codebase-design to get Claude's alternative view of the architecture.
+Use $claude-collab with Fable and $codebase-design to review the architecture.
 Use $claude-collab and $code-simplifier to simplify the current changes without changing behavior.
 ```
 
@@ -646,9 +643,11 @@ python3 ~/.codex/skills/claude-collab/scripts/bridge.py doctor
 Task size, quota, and native failure do not authorize companion requests.
 The following requirements apply to all authorized Claude requests.
 Claude Collab requires Python 3.9+, Git, a supported installed Claude Code CLI,
-and an existing `claude.ai` subscription login. It explicitly requests Opus High,
-fresh restricted requests without tools, explicit skill/source packets, a
-15-minute inactivity watchdog, and optional total budgets.
+and an existing `claude.ai` subscription login. The restricted bridge defaults to Opus High.
+Select Fable High with `--model fable` on both `preflight` and `run`.
+It verifies the reported family and stops on a mismatch. It never switches models automatically.
+Each request uses an explicit skill and source packet without tools. The inactivity limit is 15 minutes.
+An optional total timeout is available. See the [bridge reference](codex/skills/claude-collab/references/bridge.md) for separate MCP limits.
 No fixed request or retry count applies.
 Use further calls for a concrete task need, including review after fixes.
 Do not repeat a request while an authentication, quota, CLI, or inactivity failure still blocks it.
@@ -676,7 +675,10 @@ for source revisions, licenses, packet format, and acceptance rules.
 
 ## Caveman skills
 
-The snapshot includes the three voice skills from [Caveman v4.1.0](https://github.com/JuliusBrussee/caveman/tree/1e91f1306d602d4ca23618701b1185575ae1869b/skills).
+The snapshot includes the three voice skills from [Caveman v5.1.0](https://github.com/JuliusBrussee/caveman/tree/35c0b3066f039a5e49f07faec2585270da15e37f/skills).
+The Mac uses `@caveman-ai/cli@5.1.0` and its six verified `bin-v5.1.0` binaries.
+The separate Blocks executable remains at `0.1.0-rc.5`.
+Preserve local launcher paths, recovery data, and existing settings during an upgrade.
 The global Codex and Claude Code instructions select Caveman at the start of each session.
 Use `$caveman`, `$ultracave`, or `$megacave` in Codex.
 Use `/caveman`, `/ultracave`, or `/megacave` in Claude Code.
@@ -684,7 +686,7 @@ Say `stop caveman` or `normal mode` to turn it off for the current session.
 
 ## Restore personal Claude instructions
 
-`claude/CLAUDE.md` contains the personal writing, Ponytail, Graphify, and Slopo instructions.
+`claude/CLAUDE.md` contains the personal writing, Ponytail, and Slopo instructions.
 This file matches the live instructions.
 
 Before restoration, back up the existing `~/.claude/CLAUDE.md` file.
@@ -786,15 +788,19 @@ cp "$codex_source/terra-luna-sol-astra.config.toml" codex/terra-luna-sol-astra.c
 for codex_part in agents rules skills/gh-address-comments skills/gh-fix-ci \
   skills/hatch-pet skills/repo-modernizer skills/code-simplifier \
   skills/codebase-design skills/improve-codebase-architecture \
-  skills/writing-for-agents skills/claude-collab skills/film-studio-workflow \
+  skills/writing-for-agents skills/claude-collab skills/level-design \
+  skills/one-pass-simplifier skills/text-to-speech skills/slopo-review \
+  skills/state-machine-review skills/untangle-codebase \
   skills/caveman skills/ultracave skills/megacave; do
+  if [ -L "$codex_source/$codex_part" ]; then
+    printf 'Skipped a linked source: %s\n' "$codex_part" >&2
+    continue
+  fi
   mkdir -p "codex/$codex_part"
   rsync -av --exclude='__pycache__' --exclude='*.pyc' --exclude='.DS_Store' --exclude='.git' --exclude='.state' \
     "$codex_source/$codex_part/" "codex/$codex_part/"
 done
-mkdir -p agents/skills claude
-rsync -av --exclude='__pycache__' --exclude='*.pyc' --exclude='.DS_Store' \
-  "$HOME/.agents/skills/" agents/skills/
+mkdir -p claude
 cp "$HOME/.claude/CLAUDE.md" claude/CLAUDE.md
 git diff --stat
 git diff
@@ -807,7 +813,9 @@ rules. `.gitignore` excludes common generated files, but it cannot detect
 secrets embedded inside tracked TOML or other text files.
 
 ```sh
-git add codex agents claude docs integrations tests README.md
+git add codex claude docs tests README.md
+git diff --cached --check
+# Complete the mandatory Slopo review of this staged state before committing.
 git commit -m "Update Codex configuration"
 git push
 ```

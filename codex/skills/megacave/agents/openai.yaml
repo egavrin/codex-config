@@ -1,2 +1,6 @@
+interface:
+  display_name: "Megacave"
+  short_description: "Reply in Classical Chinese on explicit request"
+  default_prompt: "Use $megacave to summarize the result in Classical Chinese."
 policy:
   allow_implicit_invocation: false

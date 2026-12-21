@@ -22,15 +22,19 @@ SKILL = Path(__file__).resolve().parent.parent
 LIMIT = 256 * 1024
 NAME = re.compile(r'[a-z0-9][a-z0-9-]{0,63}\Z')
 SECRET = re.compile(r'-----BEGIN (?:[A-Z ]*PRIVATE KEY)-----|\b(?:sk-ant-[A-Za-z0-9_-]{15,}|sk-[A-Za-z0-9_-]{24,}|gh[pousr]_[A-Za-z0-9]{20,}|AKIA[A-Z0-9]{16})|(?:api[_-]?key|access[_-]?token|secret[_-]?key|password|authorization)\s*[=:]\s*[\"\']?(?!\$|<|\{|null\b|none\b|example\b|fixture\b)[A-Za-z0-9_+/.=-]{12,}', re.I)
-# Claude 2.1.295 safe-mode retains these built-in metadata entries.
+# Only these built-in metadata entries may remain in a restricted request.
 BUILTIN_PLUGINS = {'cc-plugin-agents-md', 'cc-plugin-plugin-authoring'}
+# Claude Code 2.1.353 also loads these in safe mode. Disable them for this process only.
+CLI_SETTINGS = json.dumps({'enabledPlugins': {
+    'cc-plugin-' + name + '@builtin': False for name in ('flag-gate', 'flag', 'privacy', 'verbs')
+}}, separators=(',', ':'))
 SENSITIVE = {'.env', '.netrc', '.npmrc', '.pypirc', 'credentials', 'credentials.json', '.credentials.json', 'auth.json', 'id_rsa', 'id_ed25519'}
 POLICY_SKILL = 'writing-for-agents'
 POLICY_DOCUMENTS = ('references/controlled-english.md', 'references/ste-rule-map.md', 'references/software-terms.md')
 PONYTAIL_REGISTRY = 'references/ponytail-source.json'
 PONYTAIL_IDENTITY = {'repository': 'https://github.com/DietrichGebert/ponytail',
-                     'revision': '9b58c1ffb790c075ca32e70a89cf1d80588f4abf',
-                     'version': '5.1.0', 'root': '.codex/third-party/ponytail'}
+                     'revision': '4b36f09c2754e7663f93afe1ee8b79b684e59356',
+                     'version': '5.4.0', 'root': '.codex/third-party/ponytail'}
 PONYTAIL_SKILLS = {name: 'skills/' + name + '/SKILL.md' for name in (
     'ponytail', 'ponytail-review', 'ponytail-audit', 'ponytail-debt', 'ponytail-gain', 'ponytail-help')}
 # ponytail-gain names these sources in prose only, so the bridge adds them explicitly.
@@ -137,8 +141,6 @@ REASONS = {
     'Invalid assistant event': ('response', 'invalid_stream_event'),
     'Unexpected event after final result': ('response', 'event_after_result'),
     'Claude stream ended without a final result': ('response', 'missing_final_result'),
-    'Response reports an invalid or non-Opus model; stopped': ('response', 'non_opus_model'),
-    'Response reports a non-Opus model; stopped': ('response', 'non_opus_model'),
     'Claude returned malformed JSON': ('response', 'malformed_result'),
     'Claude result is not the required JSON object': ('response', 'invalid_result'),
     'Claude result must contain only explanation and diff strings': ('response', 'invalid_result'),
@@ -260,6 +262,10 @@ def stop_group(process):
             os.killpg(process.pid, sig)
         except ProcessLookupError:
             pass
+        except PermissionError:
+            # macOS can return EPERM for an exited, unreaped group leader.
+            if process.returncode is not None or process.poll() is None:
+                raise
         if sig == signal.SIGTERM:
             try:
                 process.wait(timeout=0.3)
@@ -269,19 +275,21 @@ def stop_group(process):
 
 
 class Stream:
-    def __init__(self, progress):
+    def __init__(self, progress, requested_model):
         self.progress = progress
+        self.requested_model = requested_model
         self.final = None
         self.finished_at = None
         self.models = set()
         self.assistant_seen = False
-        # Thinking estimates count only after a validated Opus message_start.
+        # Thinking estimates count only after a validated message_start.
         self.message_started = False
         self.estimate = None
 
     def model(self, value):
-        if not isinstance(value, str) or not re.fullmatch(r'[a-zA-Z0-9_.:-]{1,160}', value) or 'opus' not in value.lower():
-            fail('Response reports an invalid or non-Opus model; stopped')
+        family = self.requested_model
+        if not isinstance(value, str) or len(value) > 160 or not re.fullmatch(rf'claude-{family}-[0-9]+(?:-[0-9]+)*', value):
+            fail(f'Invalid or unexpected model for {family}', 'response', f'non_{family}_model')
         self.models.add(value)
 
     def line(self, raw):
@@ -303,6 +311,13 @@ class Stream:
         if kind == 'result':
             if event.get('subtype') != 'success' or event.get('is_error') is not False:
                 fail('Claude returned an error, limit, or incomplete result; stop without retry', *provider_status(event))
+            models = event.get('modelUsage', {})
+            if not isinstance(models, dict):
+                fail('Invalid model usage data', 'response', 'invalid_model_usage')
+            for model in models:
+                self.model(model)
+            if not (models or self.message_started or self.assistant_seen):
+                fail('No model evidence beyond initialization', 'response', 'missing_model')
             self.final = json.dumps(event)
             self.finished_at = time.monotonic()
             self.progress.phase = 'finishing'
@@ -465,7 +480,7 @@ def execute(command, cwd, env, timeout, stdin=None, progress=None, stream=None,
 
 def isolation_flags():
     return ['--safe-mode', '--restricted', '--setting-sources', '',
-            '--strict-mcp-config', '--mcp-config', '{"mcpServers":{}}', '--settings', '{}']
+            '--strict-mcp-config', '--mcp-config', '{"mcpServers":{}}', '--settings', CLI_SETTINGS]
 
 
 def authenticate(binary, cwd, env, progress=None):
@@ -932,12 +947,8 @@ def parse_answer(stdout, mode):
     inspect_content(json.dumps(result))
     usage = envelope.get('usage', {})
     usage = {k: v for k, v in usage.items() if isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)} if isinstance(usage, dict) else {}
-    models = envelope.get('modelUsage', {})
-    model_names = list(models) if isinstance(models, dict) else []
-    if model_names and any('opus' not in name.lower() for name in model_names):
-        fail('Response reports a non-Opus model; stopped')
     cost = envelope.get('total_cost_usd')
-    metadata = {'usage': usage, 'reported_models': model_names, 'cost_estimate_usd': cost if isinstance(cost, (int, float)) and not isinstance(cost, bool) and math.isfinite(cost) else None}
+    metadata = {'usage': usage, 'cost_estimate_usd': cost if isinstance(cost, (int, float)) and not isinstance(cost, bool) and math.isfinite(cost) else None}
     inspect_content(json.dumps(metadata))
     return result, metadata
 
@@ -949,11 +960,11 @@ def main():
     sub.add_parser('doctor')
     sub.add_parser('sync-skills')
     preflight = sub.add_parser('preflight')
-    preflight.add_argument('--mode', choices=['review', 'patch'], required=True)
-    preflight.add_argument('--packet', type=Path, required=True)
     run = sub.add_parser('run')
-    run.add_argument('--mode', choices=['review', 'patch'], required=True)
-    run.add_argument('--packet', type=Path, required=True)
+    for action in (preflight, run):
+        action.add_argument('--mode', choices=['review', 'patch'], required=True)
+        action.add_argument('--packet', type=Path, required=True)
+        action.add_argument('--model', choices=['opus', 'fable'], default='opus')
     run.add_argument('--idle-timeout', '--timeout', dest='idle_timeout', type=float, default=900)
     run.add_argument('--total-timeout', type=float)
     run.add_argument('--finish-timeout', type=float, default=30)
@@ -962,7 +973,9 @@ def main():
     os.umask(0o077)
     artifact = Path(tempfile.mkdtemp(prefix='claude-collab-'))
     artifact.chmod(0o700)
-    metadata = {'action': args.action, 'status': 'started', 'model': 'opus', 'helper_sha256': digest(Path(__file__).read_bytes())}
+    metadata = {'action': args.action, 'status': 'started', 'helper_sha256': digest(Path(__file__).read_bytes())}
+    if args.action in ('preflight', 'run'):
+        metadata['model'] = args.model
     started = time.monotonic()
     progress = Progress(artifact, 30)
     save_json(artifact / 'status.json', metadata)
@@ -1017,22 +1030,20 @@ def main():
                 stage = 'authentication'
                 metadata['auth'] = authenticate(binary, work, env, progress)
                 command = [binary, *isolation_flags(), '--disable-slash-commands', '--tools', '',
-                           '--model', 'opus', '--effort', 'high', '-p', '--output-format', 'stream-json',
+                           '--model', args.model, '--effort', 'high', '-p', '--output-format', 'stream-json',
                            '--verbose', '--include-partial-messages', '--no-session-persistence',
                            '--permission-mode', 'plan', '--max-turns', '1', '--system-prompt', SYSTEM]
                 metadata['command'] = command
                 stage = 'request'
                 progress.phase = 'starting-request'
                 progress.publish('started', force=True)
-                stream = Stream(progress)
+                stream = Stream(progress, args.model)
                 code, stdout, _ = execute(command, work, env, args.idle_timeout, payload, progress, stream, args.total_timeout, args.finish_timeout)
                 metadata.update({'cli_exit_code': code, 'response_sha256': digest(stdout.encode('utf-8'))})
                 if code:
                     fail('Claude request failed (auth, limit, or CLI error); stop without retry')
                 stage = 'response'
                 answer, telemetry = parse_answer(stdout, args.mode)
-                for model in telemetry['reported_models']: stream.model(model)
-                telemetry['reported_models'] = sorted(stream.models)
                 metadata.update(telemetry)
                 metadata.update({'applied': False, 'patch_validation': 'pending' if args.mode == 'patch' else 'not-requested'})
                 save_json(artifact / 'response.json', answer)

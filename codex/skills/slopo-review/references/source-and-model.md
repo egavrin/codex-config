@@ -3,11 +3,11 @@
 ## Upstream source
 
 - Project: [rafal-qa/slopo](https://github.com/rafal-qa/slopo).
-- Source revision: `cb63e8ee4c27d40f47999c96e75b18bd5816b249`.
-- CLI version: `0.9.0`.
-- Python requirement: `>=3.12`.
+- Source revision: `ba8cc3b71912f458f1b34700a2fc22d15d714052`.
+- CLI version: `0.9.1`.
+- Python requirement: `>=3.12,<3.15`.
 - License: `AGPL-3.0-or-later`, with the exact upstream [LICENSE](../LICENSE).
-- Original skill: [pinned SKILL.md](https://github.com/rafal-qa/slopo/blob/cb63e8ee4c27d40f47999c96e75b18bd5816b249/src/slopo/agent/configs/codex-skills/slopo-review/SKILL.md).
+- Original skill: [pinned SKILL.md](https://github.com/rafal-qa/slopo/blob/ba8cc3b71912f458f1b34700a2fc22d15d714052/src/slopo/agent/configs/codex-skills/slopo-review/SKILL.md).
 
 This local adaptation retains Slopo's native review command and similarity judgment.
 It adds shared Codex and Claude discovery, local-only execution, worktree state, explicit bootstrap, and the user-approved commit gate.
@@ -15,7 +15,7 @@ It replaces the upstream first-response restriction with scoped remediation for 
 Explicit review-only requests remain read-only for source code.
 No Slopo analysis engine or production launcher is copied or replaced.
 
-The installation resolved `python-dotenv==1.2.4` and `litellm==1.102.4`.
+The installation resolved `python-dotenv==1.2.4` and `litellm==1.106.12`.
 The workflow requires `PYTHON_DOTENV_DISABLED=1` before the CLI starts.
 The pinned CLI sets `LITELLM_LOCAL_MODEL_COST_MAP=True` before it imports LiteLLM for embeddings.
 These facts describe the inspected installation, not a complete dependency lock.

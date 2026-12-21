@@ -7,19 +7,12 @@ metadata:
 
 # PR Comment Handler
 
-Find the open PR for the current branch. Address its comments with gh CLI. Run all `gh` commands with elevated network access.
-
-First, authenticate `gh` (for example, run `gh auth login` once). Then, run `gh auth status` with escalated permissions (include workflow/repo scopes). This check shows that access is available for `gh` commands. If sandboxing blocks `gh auth status`, run it again with `sandbox_permissions=require_escalated`.
-
-## 1) Inspect comments needing attention
-- Run scripts/fetch_comments.py. It prints all comments and review threads on the PR.
-
-## 2) Ask the user for clarification
-- Number all review threads and comments. For each item, summarize the required fix.
-- Ask the user which numbered comments should be addressed
-
-## 3) If user chooses comments
-- Apply fixes for the selected comments
-
-Notes:
-- If gh encounters authentication or rate issues during work, ask the user to authenticate again with `gh auth login`. Then, retry.
+1. Check the existing GitHub CLI session with `gh auth status`. Keep credentials out of the report.
+2. If authentication is missing, ask the user to sign in with `gh auth login`.
+3. If access fails, distinguish network restrictions, permissions, and rate limits. Report the specific blocker.
+   Use the active permission policy. A rate limit does not require another login.
+4. Run [the comment collector](scripts/fetch_comments.py) for the current branch.
+   It paginates conversation comments, reviews, and review threads separately.
+   Each thread includes up to 100 replies. Check longer threads separately before you report complete coverage.
+5. Number the items and summarize their requested changes. If the user has not selected a scope, ask which items to address.
+6. Apply and verify the requested fixes. Preserve unrelated edits.

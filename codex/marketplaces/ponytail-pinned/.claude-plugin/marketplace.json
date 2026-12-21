@@ -7,7 +7,7 @@
     {
       "name": "ponytail",
       "source": "./ponytail",
-      "description": "Pinned unchanged upstream Ponytail 5.1.0."
+      "description": "Ponytail 5.4.0 with the local Node 24 hook launcher."
     }
   ]
 }

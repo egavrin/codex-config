@@ -1,0 +1,31 @@
+--- a/.claude-plugin/plugin.json
++++ b/.claude-plugin/plugin.json
+@@ -2,3 +2,3 @@
+   "name": "ponytail",
+-  "version": "5.4.0",
++  "version": "5.4.0+node24.1",
+   "description": "Lazy senior dev mode. Forces the simplest, shortest solution that actually works: YAGNI, stdlib first, no unrequested abstractions.",
+--- a/.codex-plugin/plugin.json
++++ b/.codex-plugin/plugin.json
+@@ -2,3 +2,3 @@
+   "name": "ponytail",
+-  "version": "5.4.0",
++  "version": "5.4.0+node24.1",
+   "description": "Lazy senior dev mode. Forces the simplest, shortest solution that actually works: YAGNI, stdlib first, no unrequested abstractions.",
+--- a/hooks/claude-codex-hooks.json
++++ b/hooks/claude-codex-hooks.json
+@@ -8,3 +8,3 @@
+             "type": "command",
+-            "command": "node -e \"/*'*/require(path.join(process.env.CLAUDE_PLUGIN_ROOT.split(path.win32.sep).join(path.posix.sep),process.argv[1]))/*'*/\" hooks/ponytail-activate.js",
++            "command": "/opt/homebrew/opt/node@24/bin/node -e \"/*'*/require(path.join(process.env.CLAUDE_PLUGIN_ROOT.split(path.win32.sep).join(path.posix.sep),process.argv[1]))/*'*/\" hooks/ponytail-activate.js",
+             "timeout": 15,
+@@ -20,3 +20,3 @@
+             "type": "command",
+-            "command": "node -e \"/*'*/require(path.join(process.env.CLAUDE_PLUGIN_ROOT.split(path.win32.sep).join(path.posix.sep),process.argv[1]))/*'*/\" hooks/ponytail-subagent.js",
++            "command": "/opt/homebrew/opt/node@24/bin/node -e \"/*'*/require(path.join(process.env.CLAUDE_PLUGIN_ROOT.split(path.win32.sep).join(path.posix.sep),process.argv[1]))/*'*/\" hooks/ponytail-subagent.js",
+             "timeout": 15,
+@@ -32,3 +32,3 @@
+             "type": "command",
+-            "command": "node -e \"/*'*/require(path.join(process.env.CLAUDE_PLUGIN_ROOT.split(path.win32.sep).join(path.posix.sep),process.argv[1]))/*'*/\" hooks/ponytail-mode-tracker.js",
++            "command": "/opt/homebrew/opt/node@24/bin/node -e \"/*'*/require(path.join(process.env.CLAUDE_PLUGIN_ROOT.split(path.win32.sep).join(path.posix.sep),process.argv[1]))/*'*/\" hooks/ponytail-mode-tracker.js",
+             "timeout": 15,

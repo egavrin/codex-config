@@ -6,9 +6,16 @@
     "ponytail": {
       "source": {
         "source": "directory",
-        "path": "/Users/egavrin/.codex/third-party/ponytail"
+        "path": "/Users/egavrin/.codex/marketplaces/ponytail-pinned"
       },
       "autoUpdate": false
+    }
+  },
+  "pluginConfigs": {
+    "ponytail@ponytail": {
+      "options": {
+        "ledger": false
+      }
     }
   }
 }

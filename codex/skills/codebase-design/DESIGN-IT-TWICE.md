@@ -23,7 +23,7 @@ Possible priorities include these items:
 - Move a dependency seam when that change concentrates real complexity in one location.
 
 Direct sequential analysis is sufficient.
-Delegate only when delegation is permitted or mandatory under the active AGENTS instructions and routing.
+If the active routing rules justify delegation, give each independent designer fresh context and the same constraints.
 Follow their ownership, model, concurrency, and acceptance rules.
 This pattern mandates neither parallel agents nor a particular model.
 It never gives a child permission to delegate further.

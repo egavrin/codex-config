@@ -61,7 +61,8 @@ Use `apply` mode only after the user approves the modernization direction.
    - [assets/component-agents-template.md](assets/component-agents-template.md)
 3. Create repo-local skills only for a repo-specific workflow that is repeated or fragile. It must justify dedicated instructions, scripts, references, or assets.
    - Use [references/skill-migration-rubric.md](references/skill-migration-rubric.md).
-   - Use [assets/skill-template/SKILL.md](assets/skill-template/SKILL.md) and [assets/skill-template/agents/openai.yaml](assets/skill-template/agents/openai.yaml) as scaffolding.
+   - Use [the skill template](assets/skill-template/SKILL.md.template) and [assets/skill-template/agents/openai.yaml](assets/skill-template/agents/openai.yaml) as scaffolding.
+   - Replace the placeholders and save the rendered skill as `SKILL.md`.
 4. Use the hybrid skill layout.
    - Shared workflows go in repo-root `skills/`.
    - Highly specialized workflows go in `<component>/skills/`.

@@ -29,13 +29,6 @@ When the user explicitly asks you to send text through Telegram, read `~/.codex/
 The guide covers credentials, destinations, safe requests, and delivery results.
 This reference does not authorize a message by itself.
 
-## Graphify code discovery
-
-For architecture, dependency tracing, or substantial repository discovery, use the shared `graphify` skill when appropriate.
-Read `~/.codex/skills/graphify/SKILL.md` before its first use.
-For a small edit at a known location, use focused source searches directly.
-Graphify does not change routing, permissions, or Plan Mode.
-
 ## Untangle before agent merges
 
 Before an agent performs a merge, review the proposed changes for actionable structural clutter.

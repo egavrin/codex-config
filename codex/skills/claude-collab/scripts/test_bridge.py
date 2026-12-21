@@ -5,6 +5,8 @@ responses, secret disclosure, timeout descendants, unsafe/stale/conflicting patc
 missing skill documents, and destructive or non-idempotent shared-skill syncing.
 Ponytail failures considered: unpinned identity, missing or changed documents and policy,
 symlinks, reference escapes, name conflicts, invalid levels, new shared links, and oversize bundles.
+Model failures: wrong family at any stage, mixed or missing inference evidence,
+alias spoofing, skipped plugin isolation, and a silent retry on another model.
 """
 import argparse
 import hashlib
@@ -24,13 +26,13 @@ PONYTAIL_REGISTRY = SCRIPT.parent.parent / 'references/ponytail-source.json'
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument('--case', default='all', choices=['all', 'review', 'repair', 'stream', 'init', 'profile', 'ponytail', 'reliability'])
+    parser.add_argument('--case', default='all', choices=['all', 'review', 'repair', 'stream', 'init', 'profile', 'ponytail', 'reliability', 'models'])
     args = parser.parse_args()
     root = Path(tempfile.mkdtemp(prefix='claude-collab-e2e-'))
     root.chmod(0o700)
     report = {'command': sys.argv, 'revision_sha256': hashlib.sha256(SCRIPT.read_bytes()).hexdigest(), 'cases': []}
 
-    def case(name, scenario='review', expected=0, patch=None, extra=None, setup=None, action='run'):
+    def case(name, scenario='review', expected=0, patch=None, extra=None, setup=None, action='run', model=None):
         home = root / name
         skills = home / '.codex/skills'
         own = skills / 'claude-collab/scripts'
@@ -62,11 +64,17 @@ if '--version' in args:
  print('2.1.296 (Claude Code)'); sys.exit(0)
 if '--help' in args:
  print('--safe-mode --restricted --tools --no-session-persistence --setting-sources --strict-mcp-config --settings --max-turns --permission-mode --disable-slash-commands --model --effort --output-format --verbose --include-partial-messages'); sys.exit(0)
+if scenario.startswith('model-'):
+ disabled = json.loads(args[args.index('--settings')+1])
+ assert disabled == {'enabledPlugins': {'cc-plugin-'+n+'@builtin':False for n in ('flag-gate','flag','privacy','verbs')}}
 if 'auth' in args:
  print(json.dumps({'loggedIn': True, 'authMethod': 'api_key' if scenario == 'auth' else 'claude.ai', 'apiProvider': 'firstParty'})); sys.exit(0)
 assert '--safe-mode' in args and '--restricted' in args and '--strict-mcp-config' in args
 assert args[args.index('--tools')+1] == ''
-assert args[args.index('--model')+1] == 'opus'
+alias = args[args.index('--model')+1]
+assert alias == EXPECTED_ALIAS
+resolved = {'opus':'claude-opus-5-5','fable':'claude-fable-5-2'}[alias]
+other = 'claude-opus-5-5' if alias == 'fable' else 'claude-fable-5-2'
 assert args[args.index('--effort')+1] == 'high'
 assert args[args.index('--output-format')+1] == 'stream-json'
 assert '--verbose' in args and '--include-partial-messages' in args
@@ -90,6 +98,11 @@ if scenario in ('timeout', 'cancel'):
  subprocess.Popen([sys.executable, '-c', "import time; from pathlib import Path; time.sleep(2); Path("+repr(str(base/'descendant-survived'))+").write_text('bad')"])
  time.sleep(10)
 def event(value): print(json.dumps(value), flush=True)
+if scenario == 'model-exited':
+ # Deliver a queued error after the CLI has exited but before the bridge can reap it.
+ line = json.dumps({'type':'system','subtype':'init','model':other})
+ subprocess.Popen([sys.executable,'-c','import sys,time; time.sleep(.1); print(sys.argv[1])',line], start_new_session=True)
+ sys.exit(0)
 if scenario == 'init-stall': time.sleep(10)
 plugins = []
 if scenario.startswith('plugin-'):
@@ -99,11 +112,17 @@ if scenario.startswith('plugin-'):
  if scenario == 'plugin-spoof-name': plugins[0]['name'] = 'custom'
  if scenario == 'plugin-unknown-builtin': plugins.append({'name':'unknown','source':'unknown@builtin'})
  if scenario == 'plugin-malformed': plugins = {'name':'cc-plugin-agents-md','source':'cc-plugin-agents-md@builtin'}
-event({'type':'system','subtype':'init','model':'claude-sonnet-fixture' if scenario == 'nonopus-init' else 'claude-opus-fixture','plugins':plugins,'tools':['Read'] if scenario == 'plugin-tools' else [],'mcp_servers':[{'name':'custom'}] if scenario == 'plugin-mcp' else []})
+if scenario == 'model-extra-builtin':
+ plugins.append({'name':'cc-plugin-verbs','source':'cc-plugin-verbs@builtin'})
+event({'type':'system','subtype':'init','model':other if scenario in ('nonopus-init','model-init') else resolved,'plugins':plugins,'tools':['Read'] if scenario == 'plugin-tools' else [],'mcp_servers':[{'name':'custom'}] if scenario == 'plugin-mcp' else []})
+if scenario == 'model-start':
+ event({'type':'stream_event','event':{'type':'message_start','message':{'model':other}}})
+if scenario in ('model-assistant','model-message-only'):
+ event({'type':'assistant','message':{'model':other if scenario == 'model-assistant' else resolved,'content':[]}})
 if scenario.startswith('estimate-'):
  for i in range(12):
   if scenario != 'estimate-no-message' and (i == 0 or scenario == 'estimate-zero-reset' or (scenario == 'estimate-reset' and i == 6)):
-   event({'type':'stream_event','event':{'type':'message_start','message':{'model':'claude-opus-fixture'}}})
+   event({'type':'stream_event','event':{'type':'message_start','message':{'model':resolved}}})
   value = (i % 6 + 1) * 50 if scenario == 'estimate-reset' else (i + 1) * 50
   if scenario == 'estimate-repeat': value = 50
   if scenario == 'estimate-decrease': value = 600 - i * 50
@@ -131,7 +150,12 @@ if scenario == 'malformed': print('broken'); sys.exit(0)
 if scenario == 'limit': print(json.dumps({'type':'result','is_error':True,'result':'Rate limit reached'})); sys.exit(0)
 if scenario == 'stale': (base / 'project/a.txt').write_text('concurrent edit\\n')
 answer = {'explanation': 'Review complete', 'diff': PATCH}
-result = {'type':'result','subtype':'success','is_error':False,'result':json.dumps(answer),'modelUsage':{'claude-sonnet-fixture' if scenario == 'nonopus-final' else 'claude-opus-fixture':{}},'usage':{'input_tokens':2,'output_tokens':3},'total_cost_usd':0.01}
+result = {'type':'result','subtype':'success','is_error':False,'result':json.dumps(answer),'modelUsage':{other if scenario in ('nonopus-final','model-final') else resolved:{}},'usage':{'input_tokens':2,'output_tokens':3},'total_cost_usd':0.01}
+if scenario in ('model-missing','model-message-only'): result.pop('modelUsage')
+if scenario == 'model-mixed': result['modelUsage'][other] = {}
+if scenario == 'model-spoof': result['modelUsage'] = {'not-'+resolved:{}}
+if scenario == 'model-oversize': result['modelUsage'] = {resolved+'-'+'9'*160:{}}
+if scenario == 'model-malformed': result['modelUsage'] = [resolved]
 if scenario == 'incomplete': result.pop('subtype')
 encoded = json.dumps(result)
 if scenario == 'fragmented':
@@ -139,7 +163,7 @@ if scenario == 'fragmented':
 else: print(encoded,flush=True)
 if scenario == 'cli-error': sys.exit(2)
 if scenario == 'final-hang': time.sleep(10)
-'''.replace('SCENARIO', repr(scenario)).replace('PATCH', repr(patch or '')))
+'''.replace('SCENARIO', repr(scenario)).replace('PATCH', repr(patch or '')).replace('EXPECTED_ALIAS', repr(model or 'opus')))
         fake.chmod(0o700)
         if setup:
             setup(home, packet)
@@ -147,6 +171,8 @@ if scenario == 'final-hang': time.sleep(10)
         packet_file.write_text(json.dumps(packet))
         mode = 'patch' if patch is not None else 'review'
         cmd = [sys.executable, str(own/'bridge.py'), '--claude-bin', str(fake), action, '--mode', mode, '--packet', str(packet_file)]
+        if model:
+            cmd += ['--model', model]
         if action == 'run':
             cmd += ['--timeout', '0.4' if scenario.startswith('estimate-') or scenario in ('timeout','cancel','init-stall','progress','total','noise','unknown','empty','stderr','retry') else '10', '--progress-interval', '0.1']
         if scenario in ('total','estimate-total'): cmd += ['--total-timeout','0.4']
@@ -208,6 +234,20 @@ if scenario == 'final-hang': time.sleep(10)
         if scenario in ('noise','empty','stderr','init-stall'):
             assert progress['meaningful_events'] == 0
         calls = [json.loads(line) for line in (home/'calls.jsonl').read_text().splitlines()] if (home/'calls.jsonl').exists() else []
+        if scenario.startswith('model-'):
+            status = json.loads((artifact/'status.json').read_text())
+            assert status['model'] == (model or 'opus')
+            if action == 'preflight':
+                assert not calls
+            else:
+                assert sum('-p' in call for call in calls) == 1, 'no retry or model fallback'
+                if expected:
+                    reason = {'model-missing':'missing_model', 'model-malformed':'invalid_model_usage',
+                              'model-extra-builtin':'unexpected_plugins'}.get(scenario, 'non_' + (model or 'opus') + '_model')
+                    assert status['failure_reason'] == reason, status['failure_reason']
+                    assert not (artifact/'response.json').exists()
+                else:
+                    assert status['reported_models'] == ['claude-fable-5-2' if model == 'fable' else 'claude-opus-5-5']
         if scenario == 'auth':
             assert not any('-p' in call for call in calls)
         if scenario in ('timeout', 'cancel'):
@@ -441,6 +481,20 @@ if scenario == 'final-hang': time.sleep(10)
             report['cases'].append({'case':'reliability-exact-boundary-' + str(increment), 'command':command, 'input_sha256':hashlib.sha256(packet_path.read_bytes()).hexdigest(), 'expected_exit':expected, 'observed_exit':result.returncode, 'evidence':str(artifact), 'pass':True})
 
     try:
+        if args.case in ('all', 'models'):
+            case('model-exited', 'model-exited', expected=1, model='fable')
+            case('model-default', 'model-default')
+            case('model-opus', 'model-opus', model='opus')
+            case('model-preflight', 'model-preflight', action='preflight', model='fable')
+            case('model-fable', 'model-fable', model='fable')
+            case('model-patch', 'model-patch', patch=patch, model='fable')
+            case('model-message-only', 'model-message-only', model='fable')
+            case('model-opus-spoof', 'model-spoof', expected=1)
+            for suffix in ('init', 'start', 'assistant', 'final', 'mixed', 'missing', 'malformed', 'spoof', 'oversize', 'extra-builtin'):
+                case('model-'+suffix, 'model-'+suffix, expected=1, model='fable')
+        if args.case == 'models':
+            report['status'] = 'pass'
+            return
         if args.case in ('all', 'reliability'):
             reliability_suite()
         if args.case == 'reliability':

@@ -1,2 +1,6 @@
+interface:
+  display_name: "Ultracave"
+  short_description: "Use maximum compression on explicit request"
+  default_prompt: "Use $ultracave to give the shortest useful technical answer."
 policy:
   allow_implicit_invocation: false

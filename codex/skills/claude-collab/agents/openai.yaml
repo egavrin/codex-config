@@ -1,6 +1,6 @@
 interface:
   display_name: "Claude Collab"
-  short_description: "Claude reviews with bounded authorization"
-  default_prompt: "Use $claude-collab to assign a bounded package to Claude Opus. Validate the returned result."
+  short_description: "Request an Opus or Fable review or patch"
+  default_prompt: "Use $claude-collab with Fable to review this change and verify each finding."
 policy:
   allow_implicit_invocation: false

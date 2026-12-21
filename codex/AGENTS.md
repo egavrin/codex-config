@@ -842,13 +842,6 @@ For code changes, screen affected behavior for stateful lifecycles.
 When the changes can affect a lifecycle, follow `~/.codex/skills/state-machine-review/SKILL.md`.
 Apply the skill within the task scope and the active mode and routing rules.
 
-## Graphify code discovery
-
-For architecture, dependency tracing, or substantial repository discovery, use the shared `graphify` skill when appropriate.
-Read `~/.codex/skills/graphify/SKILL.md` before its first use.
-For a small edit at a known location, use focused source searches directly.
-Graphify does not change routing, permissions, or Plan Mode.
-
 ## Untangle before agent merges
 
 Before an agent performs a merge, review the proposed changes for actionable structural clutter.

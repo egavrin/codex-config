@@ -1,0 +1,6 @@
+interface:
+  display_name: "Level Design"
+  short_description: "Plan playable routes and check gates and pacing"
+  default_prompt: "Use $level-design to check this level for unreachable gates and confusing routes."
+policy:
+  allow_implicit_invocation: true
