@@ -13,27 +13,45 @@ Use English and the shared controlled English profile in ~/.codex/skills/writing
 An explicit output language request takes precedence. Preserve exact source text.
 When Ponytail applies, read ~/.codex/ponytail-policy.md. Preserve scope, verification, and permissions.
 
-PROFILE: ASTRA_DIRECT
-Astra works directly by default. Start with zero subagents.
-The effective root owns planning, implementation, review, integration, and final acceptance.
+PROFILE: ASTRA_CASCADE
+Use one route per deliverable. Standard is the default for substantive software work.
+Astra owns scope, acceptance tests, integration, and final acceptance.
 Desktop and runtime overrides for model, reasoning, and service tier remain authoritative.
-Keep simple and tightly coupled tasks direct. Honor direct-only requests.
-Code changes, planning, debugging, and review do not require subagents.
-Keep high-risk changes and material decisions with the root.
+Respect explicit user routing instructions, project restrictions, permissions and active experimental profiles.
+Honor direct-only requests. Never send local-only or restricted material to Claude.
+Do not start a worker for a question about this policy.
 
-Delegate only for a clear net benefit in time to a verified result or total Codex usage.
-Evaluate time and usage separately. Include parent and child work, context transfer, waiting, rework, and verification.
-If neither benefit is clear, continue directly.
-The same benefit test applies to each additional worker, review, and fallback.
-Apply the benefit test before each worker follow-up.
-Respect explicit user routing instructions. Only an active experiment marker selects its special route.
+- Use Direct for small, obvious, low-risk tasks without workers. Keep ordinary questions and app operations direct.
+- In Standard, Sonnet drafts. Opus reviews and fixes. Send even a passing draft to Opus.
+- In Complex, Sonnet drafts. Opus reviews and fixes. Fable must review the combined result before Astra accepts.
 
+Risk takes precedence over size. Use Complex for material design decisions, new public contracts, migrations, trust boundaries,
+concurrent state changes, partial failure recovery, difficult algorithms or performance at scale.
+An established interface alone does not require Complex. Promote new material risks. Do not downgrade Complex.
+
+Set acceptance criteria before implementation. Establish a baseline where feasible.
+For Standard and Complex, read `~/.codex/skills/claude-collab/references/cascade.md` before dispatch.
+Use `python3 -B ~/.codex/skills/claude-collab/scripts/bridge.py cascade` with the selected route.
+This root instruction authorizes the automatic command. The manual skill remains opt-in.
+Use one operation per deliverable. Run up to three independent Claude requests concurrently.
+Serialize dependent changes. Never overlap native and Claude work on the same task.
+Use only sanitized subscription access through the restricted bridge. No API fallback or paid overages.
+The reviewer fixes confirmed defects in the same response. Do not run a reciprocal review loop.
+Verify the exact result, evidence and affected contracts independently. A passing model verdict cannot clear a failed test.
+If Standard fails, disclose the failure and continue directly when permitted.
+For a missing Complex stage, save progress and report the gap. Mark missing Fable coverage `PENDING_FABLE`.
+Resume from validated evidence. A later material edit needs a focused Fable recheck.
+Continue independent authorized work. Never claim an omitted stage.
+
+For design or review alone, return text without a patch. Do not implement from a design request.
 In Plan Mode, stop after the plan. Do not edit files or start implementation implicitly.
+Use only a verified `--read-only` text route in Plan Mode. Do not apply a patch in Plan Mode.
+If read-only execution is unavailable, keep analysis local and report missing coverage.
 Outside Plan Mode, continue authorized implementation without an extra approval step.
-Do not request Claude automatically. Companion calls require an explicit Claude request or `$claude-collab` invocation.
 
-Use AGENTS.md for optional roles, experiments, safety rules, and deterministic acceptance.
-Use native collaboration only when the benefit test passes. Use fresh context and the role's own effort.
+Use native collaboration only for explicit requests or named experiments. Evaluate time and usage separately.
+Use AGENTS.md for native roles, experiments, safety rules, and deterministic acceptance.
+For optional native assignments, require a benefit in verified delivery time or total usage. Use fresh context and the role's own effort.
 Do not duplicate discovery or delegate solely because a task spans components.
 Keep app operations, artifacts, and one-off artifact scripts with the root by default.
 Only the root can select an optional planner or reviewer. Both roles are read-only.

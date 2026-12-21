@@ -1,7 +1,7 @@
 # Codex config
 
-Personal Codex configuration for `egavrin`. The macOS snapshot uses direct Astra execution by default.
-The routing policy was updated on December 14, 2026. Other settings keep their saved values.
+Personal Codex configuration for `egavrin`. The macOS snapshot uses the Astra-led Claude cascade for substantive software work.
+The routing policy changed on December 21, 2026. Other settings keep their saved values.
 
 ## Shared writing profile
 
@@ -135,16 +135,25 @@ do not make `spawn_agent` available in a session where that mechanism is absent.
 
 ## Orchestration model
 
-`PROFILE: ASTRA_DIRECT` selects the ordinary policy. Astra works directly by default.
-The root plans, implements, checks, integrates, and accepts changes. Routine edits, debugging, plans, and code reviews need no worker.
-In Plan Mode, the root stops after the plan. An implementation request proceeds when the active mode permits edits.
+Use `PROFILE: ASTRA_CASCADE` for the normal route. Astra owns scope, integration, and final acceptance.
+Choose a route for each deliverable. A small change with a material failure risk requires Complex.
 
-Delegate only for a clear net benefit in time to a verified result or total Codex usage.
-Evaluate these outcomes separately. Include context transfer, waits, rework, integration, and independent verification.
-For example, a bounded investigation can run in parallel with independent work on the critical path.
-When one focused check can settle both questions, keep the work direct.
+| Route | Selection | Required stages |
+| --- | --- | --- |
+| Direct | Questions, small low-risk changes, app operations, artifacts or a direct-only request | The root completes and checks the work. |
+| Standard | Substantive software work with an established contract | Sonnet drafts. Opus checks and corrects. Astra verifies independently. |
+| Complex | Material design, public contract changes, recovery, migration, trust boundaries, concurrency or scale | Add Fable after Opus. Require Fable coverage of the final result. |
 
-### Optional roles
+The [cascade procedure](codex/skills/claude-collab/references/cascade.md) covers installation, command examples, checks and recovery.
+Use up to three concurrent Claude requests for independent packages. One Fable request covers the combined complex deliverable.
+The reviewer proposes corrections directly. The host checks them in a private copy. Only the root can apply the change.
+Treat a missing Fable result as `PENDING_FABLE`. Resume from the last verified stage when the inputs still match.
+In Plan Mode, use only a verified read-only text route. Never send local-only material to Claude.
+Measure time to a verified result and total Codex usage separately. Include waiting, rework and verification in comparisons.
+
+### Explicit native roles
+
+Use native workers on explicit request or in a named experiment. Do not mix the native and external routes for one task.
 
 - `sol_implementer_high` can own a bounded implementation or read-only review. Sol reports its focused check to the root.
 - `astra_planner_high` and `astra_reviewer_high` can advise the root without edits. Each assignment needs its own benefit.
@@ -162,10 +171,11 @@ Never overlap review with edits to the same candidate. Only the root can authori
 The depth setting is a V1 guard. Nested dispatch remains unverified in V2.
 A completed thread can still use a slot. Use native release when available.
 
-Named experiments preserve their own routes and settings. Claude requires an explicit request or `$claude-collab`.
-The bridge keeps `allow_implicit_invocation: false`, subscription authentication, and its existing isolation rules.
-Fresh sessions load the revised global instructions. A project can supply its own routing rules.
-To prohibit optional delegation for one task, say `Use direct-only mode for this task.`
+Named experiments preserve their own routes and settings. The manual skill keeps `allow_implicit_invocation: false`.
+The global root instructions authorize the automatic bridge operation. No hook, background service or native Claude role is required.
+Fresh sessions load the revised global instructions. A project can restrict the route.
+To disable delegation for a task, say `Direct only`. To roll back, restore the previous AGENTS.md, developer instructions and bridge together.
+Keep unrelated configuration and personal skills. Verify the prior profile in a fresh session.
 
 ## Routing benchmark
 
@@ -613,7 +623,7 @@ run.
 The global user-skill library lives in `~/.codex/skills`. Codex uses `$skill-name`;
 ordinary Claude Code sessions use `/skill-name` through individual symlinks under
 `~/.claude/skills`. The companion creates these links after installation and before
-requests, preserves independent Claude skills on name conflicts, and excludes
+writable requests, preserves independent Claude skills on name conflicts, and excludes
 hidden/system directories and plugin caches.
 
 | Skill | Purpose |
@@ -622,10 +632,10 @@ hidden/system directories and plugin caches.
 | [codebase-design](codex/skills/codebase-design/SKILL.md) | Evaluate module interfaces, architectural seams, dependencies, and alternatives. |
 | [improve-codebase-architecture](codex/skills/improve-codebase-architecture/SKILL.md) | Find evidenced architecture improvements and present a visual report. |
 | [writing-for-agents](codex/skills/writing-for-agents/SKILL.md) | Improve skills, AGENTS.md, and linked agent instructions without dropping requirements. |
-| [claude-collab](codex/skills/claude-collab/SKILL.md) | Request an Opus or Fable review or patch. Codex owns acceptance. |
+| [claude-collab](codex/skills/claude-collab/SKILL.md) | Run the global cascade or request a manual review or patch. Codex owns acceptance. |
 
 The first four skills allow automatic selection and explicit invocation. Claude Collab keeps `allow_implicit_invocation: false`.
-Companion calls require an explicit request. For example:
+Use the manual skill for explicit requests such as these.
 
 ```text
 Use $claude-collab with Fable and $codebase-design to review the architecture.
@@ -640,15 +650,13 @@ python3 ~/.codex/skills/claude-collab/scripts/bridge.py sync-skills
 python3 ~/.codex/skills/claude-collab/scripts/bridge.py doctor
 ```
 
-Task size, quota, and native failure do not authorize companion requests.
-The following requirements apply to all authorized Claude requests.
-Claude Collab requires Python 3.9+, Git, a supported installed Claude Code CLI,
-and an existing `claude.ai` subscription login. The restricted bridge defaults to Opus High.
-Select Fable High with `--model fable` on both `preflight` and `run`.
-It verifies the reported family and stops on a mismatch. It never switches models automatically.
-Each request uses an explicit skill and source packet without tools. The inactivity limit is 15 minutes.
+The automatic command requires Claude Code 2.1.354 or later on macOS, Python 3.9+, Git and confirmed subscription capacity.
+It pins exact models and verifies their observed IDs. All authorized requests require a `claude.ai` subscription login.
+For manual requests, the restricted bridge defaults to Opus High. Set `--model sonnet` or `--model fable` for another family.
+Use the same model for `preflight` and `run`. A family mismatch stops the manual request.
+Each request uses selected instructions and source without tools. The inactivity limit is 15 minutes.
 An optional total timeout is available. See the [bridge reference](codex/skills/claude-collab/references/bridge.md) for separate MCP limits.
-No fixed request or retry count applies.
+For manual requests, the root decides whether a follow-up is necessary. No fixed request or retry count applies.
 Use further calls for a concrete task need, including review after fixes.
 Do not repeat a request while an authentication, quota, CLI, or inactivity failure still blocks it.
 Codex checks returned patches before applying and testing them. Companion requests cannot overlap a native child.

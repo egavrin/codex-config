@@ -1,14 +1,16 @@
 # Bridge interface and acceptance
 
-This helper supports explicit Claude requests or `$claude-collab` invocation.
+The Codex root uses `bridge.py cascade` under the automatic global profile. Read [the cascade procedure](cascade.md).
+Use `--read-only` for design and review in Plan Mode. Use `--resume` for matching checkpoints, including `PENDING_FABLE`.
+The rest of this reference covers shared validation and the manual commands for explicit Claude requests or `$claude-collab` invocation.
 Never run the companion and a native child concurrently on the same task.
 Do not invoke the bridge recursively.
-No fixed request or retry count applies.
+For manual follow-ups, assess need each time. No fixed request or retry count applies.
 Use further calls for a concrete task need, including review after fixes.
 Use current source and relevant evidence for each follow-up.
 Do not repeat a request while an authentication, quota, CLI, or inactivity failure still blocks it.
 If the request cannot run, preserve evidence and disclose `failure_stage` while authorized work and deterministic checks continue.
-Automatic routing does not invoke this helper. Named experiments retain their selected procedures.
+The automatic command runs a finite sequence. Named experiments retain their selected procedures.
 The local `sync-skills` action remains available without a model request.
 
 To use the helper, install Python 3.9+ (including `Path.is_relative_to`), Git, and Claude CLI.
@@ -27,7 +29,7 @@ python3 ~/.codex/skills/claude-collab/scripts/bridge.py run --mode patch --packe
 ```
 
 Use the same model, mode, and file for each `preflight` and `run` pair.
-Both actions accept `--model opus` (default) or `--model fable`. The nine packet fields stay unchanged.
+Both actions accept `--model opus` (default), `--model sonnet` or `--model fable`. The nine packet fields stay unchanged.
 The CLI resolves the alias. Check `reported_models` for the actual version.
 `doctor` verifies CLI capabilities and subscription login. It does not test model access or request initialization.
 [Noninteractive Fable](https://code.claude.com/docs/en/model-config#fable-and-usage-credits) can use previously enabled usage credits without a prompt.

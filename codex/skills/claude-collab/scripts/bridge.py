@@ -16,10 +16,12 @@ import stat
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 
 SKILL = Path(__file__).resolve().parent.parent
 LIMIT = 256 * 1024
+CANCEL = threading.Event()
 NAME = re.compile(r'[a-z0-9][a-z0-9-]{0,63}\Z')
 SECRET = re.compile(r'-----BEGIN (?:[A-Z ]*PRIVATE KEY)-----|\b(?:sk-ant-[A-Za-z0-9_-]{15,}|sk-[A-Za-z0-9_-]{24,}|gh[pousr]_[A-Za-z0-9]{20,}|AKIA[A-Z0-9]{16})|(?:api[_-]?key|access[_-]?token|secret[_-]?key|password|authorization)\s*[=:]\s*[\"\']?(?!\$|<|\{|null\b|none\b|example\b|fixture\b)[A-Za-z0-9_+/.=-]{12,}', re.I)
 # Only these built-in metadata entries may remain in a restricted request.
@@ -205,14 +207,16 @@ def child_environment():
     # proxy credentials, alternate config roots, and all CLAUDE_* customizations.
     allowed = ('HOME', 'PATH', 'TMPDIR', 'LANG', 'LC_ALL', 'LC_CTYPE', 'USER', 'LOGNAME', 'SYSTEMROOT')
     env = {key: os.environ[key] for key in allowed if key in os.environ}
-    env.update({'CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC': '1', 'NO_COLOR': '1'})
+    env.update({'CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC': '1',
+                'CLAUDE_CODE_DISABLE_MODEL_ACCESS_FALLBACK': '1', 'NO_COLOR': '1'})
     return env
 
 
 class Progress:
     """Only allowlisted counters and phases leave the stream supervisor."""
-    def __init__(self, artifact, interval):
+    def __init__(self, artifact, interval, *, context=None):
         self.artifact = artifact
+        self.context = context or {}
         self.interval = interval
         self.started = time.monotonic()
         self.last_progress = None
@@ -248,9 +252,11 @@ class Progress:
                  'event_counts': dict(sorted(self.event_counts.items())),
                  'last_transport_event_elapsed_seconds': round(self.last_transport-self.started, 3) if self.last_transport is not None else None,
                  'progress_source': self.source, 'estimated_thinking_tokens': self.estimated_tokens}
-        temporary = self.artifact / 'progress.tmp'
-        save_json(temporary, value)
-        temporary.replace(self.artifact / 'progress.json')
+        value.update(self.context)
+        if self.artifact is not None:
+            temporary = self.artifact / 'progress.tmp'
+            save_json(temporary, value)
+            temporary.replace(self.artifact / 'progress.json')
         print(json.dumps(value), file=sys.stderr, flush=True)
         self.last_emit = now
 
@@ -400,6 +406,8 @@ def event_counter(event):
 def execute(command, cwd, env, timeout, stdin=None, progress=None, stream=None,
             total_timeout=None, finish_timeout=30):
     """Bounded, nonblocking duplex I/O; elapsed time alone is not model progress."""
+    if CANCEL.is_set():
+        raise KeyboardInterrupt
     process = subprocess.Popen(command, cwd=cwd, env=env, stdin=subprocess.PIPE,
                                stdout=subprocess.PIPE, stderr=subprocess.PIPE, start_new_session=True)
     started = time.monotonic()
@@ -419,6 +427,8 @@ def execute(command, cwd, env, timeout, stdin=None, progress=None, stream=None,
             else:
                 process.stdin.close()
             while selector.get_map() or process.poll() is None:
+                if CANCEL.is_set():
+                    raise KeyboardInterrupt
                 now = time.monotonic()
                 last = max(started, progress.last_progress or started) if stream else started
                 if now-last >= timeout:
@@ -483,8 +493,8 @@ def isolation_flags():
             '--strict-mcp-config', '--mcp-config', '{"mcpServers":{}}', '--settings', CLI_SETTINGS]
 
 
-def authenticate(binary, cwd, env, progress=None):
-    code, stdout, _ = execute([binary, *isolation_flags(), 'auth', 'status', '--json'], cwd, env, 20, progress=progress)
+def authenticate(binary, cwd, env, progress=None, prefix=()):
+    code, stdout, _ = execute([*prefix, binary, *isolation_flags(), 'auth', 'status', '--json'], cwd, env, 20, progress=progress)
     try:
         auth = json.loads(stdout)
     except (ValueError, TypeError):
@@ -494,16 +504,16 @@ def authenticate(binary, cwd, env, progress=None):
     return {key: auth.get(key) for key in ('loggedIn', 'authMethod', 'apiProvider', 'subscriptionType')}
 
 
-def capabilities(binary, cwd, env, progress=None):
-    code, stdout, _ = execute([binary, '--help'], cwd, env, 20, progress=progress)
+def capabilities(binary, cwd, env, progress=None, prefix=(), extra=()):
+    code, stdout, _ = execute([*prefix, binary, '--help'], cwd, env, 20, progress=progress)
     needed = ['--safe-mode', '--restricted', '--tools', '--no-session-persistence', '--setting-sources', '--strict-mcp-config', '--effort', '--output-format', '--verbose', '--include-partial-messages']
-    if code or any(flag not in stdout for flag in needed):
+    if code or any(flag not in stdout for flag in (*needed, *extra)):
         fail('Installed Claude CLI lacks required isolation flags')
 
 
-def cli_version(binary, cwd, env, progress=None):
+def cli_version(binary, cwd, env, progress=None, prefix=()):
     """Normalized version text only. Other output is not copied."""
-    code, stdout, _ = execute([binary, '--version'], cwd, env, 20, progress=progress)
+    code, stdout, _ = execute([*prefix, binary, '--version'], cwd, env, 20, progress=progress)
     match = VERSION.match(stdout[:256])
     return match.group(1) if code == 0 and match else None
 
@@ -791,7 +801,7 @@ def bundle_packet(path, mode, report=None):
         report['diagnostic'] = {'field': field, 'index': index}
 
     locate('packet')
-    packet = json.loads(checked_text(path))
+    packet = path if isinstance(path, dict) else json.loads(checked_text(path))
     fields = {'project_root', 'objective', 'acceptance_criteria', 'scope', 'project_instructions', 'skills', 'sources', 'diffs', 'uncertainties'}
     if not isinstance(packet, dict) or set(packet) != fields:
         fail('Packet must have exactly the documented schema fields')
@@ -839,6 +849,13 @@ def bundle_packet(path, mode, report=None):
     if ponytail is not None:
         bundle['ponytail'] = ponytail
     locate('bundle')
+    encoded = encode_bundle(bundle, report)
+    report.pop('diagnostic', None)
+    return root, baseline, encoded
+
+
+def encode_bundle(bundle, report):
+    """Include the stage instructions and evidence in the same packet limit."""
     encoded = json.dumps(bundle, ensure_ascii=False).encode('utf-8')
     # Sizes stay available when the complete bundle exceeds the limit.
     report['packet_bytes'] = len(encoded)
@@ -847,11 +864,10 @@ def bundle_packet(path, mode, report=None):
     inspect_content(encoded.decode('utf-8'))
     if len(encoded) > LIMIT:
         fail('Bundled packet exceeds 256 KiB; narrow the package')
-    report.pop('diagnostic', None)
-    return root, baseline, encoded
+    return encoded
 
 
-def validate_patch(diff, root, baseline, env):
+def validate_patch(diff, root, baseline, env, *, strict_positions=False):
     if not diff.strip():
         return []
     if not diff.endswith('\n') or '\r' in diff or '\x00' in diff:
@@ -886,17 +902,33 @@ def validate_patch(diff, root, baseline, env):
         changed.append(path)
         position += 2
         hunks = 0
+        if strict_positions:
+            original = contained(root,path).read_text().splitlines() if baseline[path] is not None else []
+            offset = prior_end = 0
         while position < len(lines) and lines[position].startswith('@@ '):
             match = re.fullmatch(r'@@ -[0-9]+(?:,([0-9]+))? \+[0-9]+(?:,([0-9]+))? @@(?: .*)?', lines[position])
             if not match:
                 fail('Malformed unified hunk header')
             old_left, new_left = (int(n) if n is not None else 1 for n in match.groups())
+            if strict_positions:
+                # Git can silently relocate an otherwise valid hunk. Verify its exact coordinates first.
+                coords = re.match(r'@@ -(\d+)(?:,\d+)? \+(\d+)',lines[position])
+                start = int(coords[1])-int(old_left>0)
+                target = int(coords[2])-int(new_left>0)
+                if not prior_end<=start<=len(original) or target!=start+offset:
+                    fail('Inconsistent hunk coordinates','patch','misplaced_hunk')
+                prior_end = start+old_left
+                offset += new_left-old_left
             position += 1
             hunks += 1
             while old_left or new_left:
                 if position >= len(lines):
                     fail('Truncated unified hunk')
                 line = lines[position]
+                if strict_positions and line[:1] in (' ', '-'):
+                    if start >= len(original) or original[start] != line[1:]:
+                        fail('Mismatched hunk preimage','patch','mismatched_preimage')
+                    start += 1
                 if line.startswith(' '):
                     old_left -= 1
                     new_left -= 1
@@ -961,16 +993,30 @@ def main():
     sub.add_parser('sync-skills')
     preflight = sub.add_parser('preflight')
     run = sub.add_parser('run')
+    cascade = sub.add_parser('cascade', help='Run an isolated Standard or Complex deliverable')
+    cascade.add_argument('--route', choices=['standard', 'complex'], required=True)
+    cascade.add_argument('--mode', choices=['patch', 'design', 'review'], required=True)
+    cascade.add_argument('--packet', type=Path, action='append', required=True)
+    cascade.add_argument('--checks', type=Path)
+    cascade.add_argument('--preflight', action='store_true')
+    cascade.add_argument('--read-only', action='store_true')
+    cascade.add_argument('--resume', type=Path)
+    cascade.add_argument('--recheck', type=Path)
     for action in (preflight, run):
         action.add_argument('--mode', choices=['review', 'patch'], required=True)
         action.add_argument('--packet', type=Path, required=True)
-        action.add_argument('--model', choices=['opus', 'fable'], default='opus')
-    run.add_argument('--idle-timeout', '--timeout', dest='idle_timeout', type=float, default=900)
-    run.add_argument('--total-timeout', type=float)
-    run.add_argument('--finish-timeout', type=float, default=30)
-    run.add_argument('--progress-interval', type=float, default=30)
+        action.add_argument('--model', choices=['opus', 'fable', 'sonnet'], default='opus')
+    for action in (run, cascade):
+        action.add_argument('--idle-timeout', '--timeout', dest='idle_timeout', type=float, default=900)
+        action.add_argument('--total-timeout', type=float)
+        action.add_argument('--finish-timeout', type=float, default=30)
+        action.add_argument('--progress-interval', type=float, default=30)
     args = parser.parse_args()
     os.umask(0o077)
+    if args.action == 'cascade':
+        sys.dont_write_bytecode = True
+        import cascade as workflow
+        return workflow.main(args)
     artifact = Path(tempfile.mkdtemp(prefix='claude-collab-'))
     artifact.chmod(0o700)
     metadata = {'action': args.action, 'status': 'started', 'helper_sha256': digest(Path(__file__).read_bytes())}
@@ -1076,4 +1122,5 @@ def main():
 
 
 if __name__ == '__main__':
+    sys.modules.setdefault('bridge', sys.modules[__name__])
     sys.exit(main())

@@ -1,56 +1,47 @@
 ---
 name: claude-collab
-description: "Use Claude Code for explicit Opus or Fable reviews and proposed patches through the existing subscription. Codex verifies each result. Automatic routing is excluded."
+description: "Run an authorized Claude Code cascade or request a manual Sonnet, Opus or Fable review or patch. Codex owns final acceptance."
 ---
 
 # Claude Collab
 
-Use this skill for explicit Claude requests or `$claude-collab`.
+## Automatic route
+
+Only the effective Codex root can start an automatic cascade under `PROFILE: ASTRA_CASCADE`.
+For Standard or Complex, read the [cascade procedure](references/cascade.md). Use `bridge.py cascade`.
+Use the required stages in order. Never run a native child and Claude concurrently on the same task.
+A reviewer corrects confirmed defects in its own response. The host validates each change on an isolated copy.
+Mark missing final Fable coverage as `PENDING_FABLE`. Use `--resume` only with unchanged inputs.
+In Plan Mode, use only the verified `--read-only` text procedure. Do not use the manual commands that save artifacts.
+Follow permissions, explicit route overrides and named experiments. Never send local-only content.
+The root reviews and applies changes, runs acceptance checks and decides completion.
+
+## Manual route
+
+Use the manual commands below for explicit Claude requests or `$claude-collab`.
 Automatic skill selection remains disabled with `allow_implicit_invocation: false`.
-Task size, Codex quota, and a native failure do not authorize a Claude request.
-Ordinary work follows the native routes and deterministic acceptance in `AGENTS.md`.
-Named opt-in orchestration experiments remain authoritative.
-
-For an explicit Claude request, select the requested family with High effort.
-Use `opus` by default. If the user requests Fable, use `fable`.
-Never switch models after a failure. Report the requested family and the model IDs in `status.json`.
-Codex owns scope, integration, patch application, tests, and final acceptance.
-The companion runs through the external Claude Code CLI. Astra can remain in Persistent mode.
-The Codex native agent list does not control this route.
-Report the manual route as `<effective-root>-claude`, separately from root model, reasoning, and observable service tier.
-Do not label it a native Sol–Astra benchmark.
-
-If Claude cannot complete the explicit request, stop it and report the concrete reason.
-Preserve completed evidence.
-If authorized work remains, use the applicable native route with root-owned acceptance.
-High effort is a quality choice, not a claim of lower latency.
-Do not poll quota or invent subscription usage figures.
+The global instructions authorize the automatic command separately. Available quota alone never authorizes a request.
+Select the requested family with High effort. Use `opus` by default. Also support `sonnet` and `fable`.
+Never substitute another model after a failure. Report the requested family and observed model IDs.
+Report the manual external route as `<effective-root>-claude`, separately from the root model, reasoning and observable service tier.
+The restricted CLI runs outside the native agent list. Astra can remain in Persistent mode.
+If the request fails, preserve evidence and report the reason. Continue authorized work when the user's route permits it.
 
 No fixed request or retry count applies.
 Use further calls for a concrete task need, including review after fixes.
-For each follow-up, include current source and relevant evidence, such as `failure_stage`, `failure_reason`, or an unmet criterion. If the failure is a stale baseline,
-examine the intervening edits before you prepare that repair. Do not force a patch
-or a rebase. Preserve completed work and send only the changed facts that the
-repair needs.
-
-If authentication, quota, CLI, or inactivity stops the request, stop it and report the actual failure.
-Do not repeat a request while its blocking condition remains. The helper never retries automatically.
-Avoid reciprocal review loops and calls without a concrete task need.
-
-Never run a Claude companion and a native child concurrently on the same task.
-No native nesting or recursive bridge call is permitted.
-In Plan Mode,
-use only read-only review. Do not request implementation or apply a patch.
+Send only current source, affected findings and changed evidence. Resolve a stale baseline before proposing a new change.
+Never force a conflicting patch. Do not retry while the blocker persists. The helper does not retry automatically.
+Avoid reciprocal review loops. Never invoke the bridge recursively or run a native child on the same task concurrently.
 
 ## Prepare and invoke
 
 Read [the packet and command reference](references/bridge.md) before the first
 request. Use the standard-library helper at `scripts/bridge.py`. It exposes
-`doctor`, `sync-skills`, `preflight`, and `run`.
-For both packet actions, pass `--model opus|fable --mode review|patch --packet FILE`.
+`doctor`, `sync-skills`, `preflight`, `run`, and `cascade`.
+For the two manual packet actions, pass `--model opus|sonnet|fable --mode review|patch --packet FILE`.
 If multiple CLI installations exist, select the verified executable with `--claude-bin` before the action.
 
-Before each request, run `preflight` with the same model, mode, and packet. Preflight does
+Before each manual request, run `preflight` with the same model, mode, and packet. Preflight does
 the complete bundle validation of `run`, but it calls no CLI and synchronizes no
 skills. If preflight fails, correct the packet locally. Use the reported field and
 index in `diagnostic`, `failure_reason`, and the section sizes in `packet_size`.
@@ -104,7 +95,7 @@ Never drop `--restricted` from the bridge or switch to MCP after a failure.
 ## Accept the result
 
 Review the private artifact paths printed by the helper. A successful patch result
-means that path, baseline, and `git apply --check` validation passed. Nothing has
+means that path, baseline, and `git apply --check` validation passed on the proposed change. Nothing has
 been applied. Read the explanation and diff.
 
 Make sure that the scope and behavior match the task. Immediately before application, compare the recorded baselines with the current files. From the recorded project root, run `git apply --check`, then `git apply`.
@@ -121,8 +112,7 @@ of unresolved criteria and material risk.
 ## Shared library
 
 `sync-skills` creates per-directory symlinks from `~/.claude/skills` to visible
-user skills under `~/.codex/skills`. Run it after installing new user skills. `run`
-also syncs before sending a request. It includes installed user directory aliases, excludes hidden/system entries and
+user skills under `~/.codex/skills`. Run it after installing new user skills. `run` and writable `cascade` operations also sync before sending a request. It includes installed user directory aliases, excludes hidden/system entries and
 plugin-cache roots, and preserves independent entries.
 
 Bundled sibling references

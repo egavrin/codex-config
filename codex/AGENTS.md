@@ -28,9 +28,9 @@ The off mode does not disable existing instructions.
 
 ## Objective
 
-Finish the user's task directly by default. Preserve correctness, scope, and verification.
+Select the route that fits the requested outcome and risk. Preserve correctness, scope, and verification.
 Keep coordination and repeated context to the minimum needed for a verified result.
-Use **Routes** to decide whether an optional worker offers a clear benefit.
+Follow **Routes** for automatic Claude requests and optional native assignments.
 
 ## API Keys and Local Environment
 
@@ -67,27 +67,60 @@ newer example.
 
 ### Normal work
 
-`PROFILE: ASTRA_DIRECT` selects the normal policy.
-
-Astra works directly by default. Start with zero subagents.
-The effective root owns planning, implementation, review, integration, and final acceptance.
+PROFILE: ASTRA_CASCADE
+Use one route per deliverable. Standard is the default for substantive software work.
+Astra owns scope, acceptance tests, integration, and final acceptance.
 Desktop and runtime overrides for model, reasoning, and service tier remain authoritative.
-Keep simple and tightly coupled tasks direct. Honor direct-only requests.
-Code changes, planning, debugging, and review do not require subagents.
-Keep high-risk changes and material decisions with the root.
+Respect explicit user routing instructions, project restrictions, permissions and active experimental profiles.
+Honor direct-only requests. Never send local-only or restricted material to Claude.
+Do not start a worker for a question about this policy.
 
-Delegate only for a clear net benefit in time to a verified result or total Codex usage.
-Evaluate time and usage separately. Include parent and child work, context transfer, waiting, rework, and verification.
-If neither benefit is clear, continue directly.
+- Use Direct for small, obvious, low-risk tasks without workers. Keep ordinary questions and app operations direct.
+- In Standard, Sonnet drafts. Opus reviews and fixes. Send even a passing draft to Opus.
+- In Complex, Sonnet drafts. Opus reviews and fixes. Fable must review the combined result before Astra accepts.
+
+Risk takes precedence over size. Use Complex for material design decisions, new public contracts, migrations, trust boundaries,
+concurrent state changes, partial failure recovery, difficult algorithms or performance at scale.
+An established interface alone does not require Complex. Promote new material risks. Do not downgrade Complex.
+
+Set acceptance criteria before implementation. Establish a baseline where feasible.
+For Standard and Complex, read `~/.codex/skills/claude-collab/references/cascade.md` before dispatch.
+Use `python3 -B ~/.codex/skills/claude-collab/scripts/bridge.py cascade` with the selected route.
+This root instruction authorizes the automatic command. The manual skill remains opt-in.
+Use one operation per deliverable. Run up to three independent Claude requests concurrently.
+Serialize dependent changes. Never overlap native and Claude work on the same task.
+Use only sanitized subscription access through the restricted bridge. No API fallback or paid overages.
+The reviewer fixes confirmed defects in the same response. Do not run a reciprocal review loop.
+Verify the exact result, evidence and affected contracts independently. A passing model verdict cannot clear a failed test.
+If Standard fails, disclose the failure and continue directly when permitted.
+For a missing Complex stage, save progress and report the gap. Mark missing Fable coverage `PENDING_FABLE`.
+Resume from validated evidence. A later material edit needs a focused Fable recheck.
+Continue independent authorized work. Never claim an omitted stage.
+
+For design or review alone, return text without a patch. Do not implement from a design request.
+In Plan Mode, stop after the plan. Do not edit files or start implementation implicitly.
+Use only a verified `--read-only` text route in Plan Mode. Do not apply a patch in Plan Mode.
+If read-only execution is unavailable, keep analysis local and report missing coverage.
+Outside Plan Mode, continue authorized implementation without an extra approval step.
+
+Use native collaboration only for explicit requests or named experiments. Evaluate time and usage separately.
+Keep material decisions with the effective root. For connected packages, require one combined Fable review in Complex.
+For independent complex deliverables, require Fable for each. Do not dispatch another package to repeat a completed review.
+Give workers the exact base, allowed scope, read dependencies, contracts, checks and finish condition.
+Use private source copies. Keep one writer per scope. The root alone applies the verified result to the user's files.
+If a design decision remains open, resolve it before dependent edits. An agreed design needs no extra design round.
+Group related defects. Reassess recurring failures without new evidence. After three failed repair rounds, revise the approach.
+Use the same checks for the final integrated result. Do not change test requirements to accept a candidate.
+Never infer savings from model choice, elapsed time, token counts or a rounded meter.
+
+### Optional native work
+
+The following assignment, benefit and lifecycle rules apply to native children.
+For an optional native assignment, require a clear net benefit in time to a verified result or total Codex usage.
+Include parent and child work, context transfer, waiting, rework and verification.
+If neither benefit is clear, avoid optional assignments.
 The same benefit test applies to each additional worker, review, and fallback.
 Apply the benefit test before each worker follow-up.
-Respect explicit user routing instructions. Only an active experiment marker selects its special route.
-
-In Plan Mode, stop after the plan. Do not edit files or start implementation implicitly.
-Outside Plan Mode, continue authorized implementation without an extra approval step.
-Do not request Claude automatically. Companion calls require an explicit Claude request or `$claude-collab` invocation.
-
-### When a worker helps
 
 Compare the task with direct execution before you start a child.
 
@@ -99,7 +132,7 @@ Compare the task with direct execution before you start a child.
 - Keep application operations, Blender, CAD, and other visual artifacts with the root by default.
 - One-off scripts and commands for a specific artifact do not trigger a handoff.
 
-Use only the workers that pass this test. Never require a sequence of roles for normal work.
+Apply this test only to optional native roles. Keep the required Claude stages for the selected route.
 Do not build a Context Packet, reserve slots, or search telemetry solely to justify direct work.
 If the user asks for measurements, report actual usage and verified elapsed time separately.
 Do not infer quota savings from model choice, effort, token totals, or a shorter run.
@@ -200,7 +233,7 @@ Terra-to-Sol with only evidence-gated Astra escalation. Do not spawn an Astra pl
 ## Root Selection, Reasoning, and Tier
 
 The normal root model is `gpt-6.3-astra`. Respect explicit model, reasoning, and tier selections.
-If the user selects another root, keep that root and the same direct default.
+If the user selects another root, keep that root and apply the same route selection rules.
 A reasoning level, including Persistent, does not select a delegation route.
 Do not request a reasoning change merely to select a route.
 Use the effective settings when you report a route. Distinguish observed settings from configured defaults.
@@ -546,7 +579,7 @@ the configured values explicitly on every initial spawn:
 
 Use a registered role for its assigned purpose. A task name alone does not activate a role.
 Use Extra High for a worker only on explicit request or in a named experiment.
-In normal work, use the configured roles only when the benefit test passes.
+For explicit native work, use the configured roles only when the benefit test passes.
 The `astra_planner_high` and `astra_reviewer_high` roles are optional. The fallback requires the named `astra_fallback_high` role.
 Preserve explicit experimental role choices. Report unavailable roles and any differences in observed model or effort.
 
@@ -562,7 +595,7 @@ route never creates a tester. It permits up to six active children and at most 1
 
 ## Adaptive Delegation Budget
 
-Use the smallest number of workers that meets the criteria in **Routes**. Named experiments retain their own limits.
+For native assignments, use the smallest number of workers that meets the criteria in **Routes**. Named experiments retain their own limits.
 Before another assignment, check the open acceptance criteria and remaining work.
 Prefer a focused follow-up to an existing owner when it avoids context transfer.
 After four child sessions for one task, reassess each further group before dispatch.
@@ -703,7 +736,7 @@ is available.
 ## Implementation and Repair Ownership
 
 The root verifies direct work itself. For delegated work, keep one owner per write scope.
-Use the following steps for delegated changes.
+For the Claude cascade, follow **Routes** and the bridge reference. Use the steps below for native delegation.
 
 1. Inspect the diff and affected contracts. Check any review findings against the source and acceptance criteria.
 2. Run all feasible relevant checks before sending a repair group.
@@ -778,7 +811,7 @@ If ownership is unclear or cleanup fails, preserve the files and report the limi
 
 If isolated testing is necessary, first record all identifiable ways that the scoped system could fail. Encode those cases in isolated tests before production code. Then implement against those tests.
 
-In the default route, the effective root owns verification and acceptance. Inspect the diff and affected contracts. Run proportionate deterministic checks and material edge cases. Distinguish product defects from harness or environment limitations. An independent review is optional. Do not create a tester or an additional model-review child.
+In the default route, the effective root owns verification and acceptance. Inspect the diff and affected contracts. Run proportionate deterministic checks and material edge cases. Distinguish product defects from harness or environment limitations. Complete required Claude stages under **Routes**. Do not create a tester or an additional model-review child.
 The remaining tester guidance applies only to explicit profiles where it is permitted.
 
 - Small reversible changes may rely on focused worker validation.
@@ -806,11 +839,12 @@ Before declaring a task complete, the root must:
 
 Perform an additional broad review or repeat completed checks only with new evidence, failure, material risk, or explicit user request.
 
-## Shared skills and explicit Claude requests
+## Shared skills and Claude requests
 
-Companion calls require an explicit Claude request or `$claude-collab` invocation.
-Task size, Codex quota, and a native failure do not independently authorize Claude.
-The skill must keep `allow_implicit_invocation: false`.
+Only the root can authorize an automatic cascade. Follow **Routes** and the [cascade reference](skills/claude-collab/references/cascade.md).
+Manual requests require an explicit Claude request or `$claude-collab` invocation.
+Keep `allow_implicit_invocation: false` for the manual skill. The automatic route invokes the bridge directly.
+Available quota or a native failure alone does not authorize an external request.
 
 For an explicit Claude request, follow `~/.codex/skills/claude-collab/SKILL.md`.
 Report that manual external route as `<effective-root>-claude`, separately from root model, reasoning, and observable tier.
@@ -825,7 +859,7 @@ The bridge's `sync-skills` action maintains owned symlinks under `~/.claude/skil
 Run it after installing user skills.
 Preserve independent Claude skills and exclude hidden/system directories.
 Codex uses `$skill-name`, while ordinary Claude sessions use `/skill-name`.
-Explicit companion requests bundle selected skill contents and required references.
+All companion requests bundle selected skill contents and required references.
 Skill instructions do not expand scope or grant extra tools.
 
 All authorized companion requests have a subscription-only exception to the generic API-key rule.

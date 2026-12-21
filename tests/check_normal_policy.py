@@ -10,7 +10,7 @@ import tomllib
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-MARKER = 'PROFILE: ASTRA_DIRECT'
+MARKER = 'PROFILE: ASTRA_CASCADE'
 READ_ONLY_ASTRA_ROLES = ('astra_planner_high', 'astra_reviewer_high')
 FALLBACK_ROLE = 'astra_fallback_high'
 NORMAL_ROLES = ('sol_implementer_high', *READ_ONLY_ASTRA_ROLES, FALLBACK_ROLE)
@@ -23,25 +23,30 @@ CONCURRENCY_CLAUSES = (
     'Keep each implementation owner idle during review and acceptance of its package.',
 )
 
-# Check the actual instruction layers. Opt-in experiments have separate rules.
-# Reject automatic planner, worker, reviewer and fallback assignments, even
-# when the direct default remains elsewhere in the prompt.
-DIRECT_SCENARIOS = {
-    'default': (MARKER, 'Astra works directly by default.', 'Start with zero subagents.'),
-    'root ownership': ('The effective root owns planning, implementation, review, integration, and final acceptance.',),
-    'small or coupled': ('Keep simple and tightly coupled tasks direct.', 'Honor direct-only requests.'),
-    'no forced stages': ('Code changes, planning, debugging, and review do not require subagents.',),
-    'benefit': ('Delegate only for a clear net benefit in time to a verified result or total Codex usage.',
-                'Evaluate time and usage separately.', 'Include parent and child work, context transfer, waiting, rework, and verification.',
-                'If neither benefit is clear, continue directly.'),
-    'optional follow-up': ('Apply the benefit test before each worker follow-up.',),
+# Check both ordinary instruction layers. Opt-in experiments have separate rules.
+CASCADE_SCENARIOS = {
+    'default': (MARKER, 'Standard is the default for substantive software work.', 'bridge.py cascade'),
+    'root ownership': ('Astra owns scope, acceptance tests, integration, and final acceptance.',),
+    'direct': ('Use Direct for small, obvious, low-risk tasks without workers.', 'Honor direct-only requests.'),
+    'privacy': ('Never send local-only or restricted material to Claude.', 'No API fallback or paid overages.'),
+    'standard': ('In Standard, Sonnet drafts. Opus reviews and fixes.', 'Set acceptance criteria before implementation.'),
+    'complex': ('In Complex, Sonnet drafts. Opus reviews and fixes. Fable must review the combined result before Astra accepts.',
+                'Risk takes precedence over size.', 'PENDING_FABLE', 'Do not downgrade Complex.'),
+    'parallel': ('Run up to three independent Claude requests concurrently.', 'Never overlap native and Claude work on the same task.'),
+    'stages': ('The reviewer fixes confirmed defects in the same response.', 'Do not run a reciprocal review loop.'),
+    'plan review': ('--read-only', 'design or review', 'Do not apply a patch in Plan Mode.'),
+    'native': ('Use native collaboration only for explicit requests or named experiments.', 'Evaluate time and usage separately.'),
     'unavailable': ('If an optional role or slot is unavailable, report it and continue directly within scope.',),
     'plan mode': ('In Plan Mode, stop after the plan.', 'Do not edit files or start implementation implicitly.'),
     'normal execution': ('Outside Plan Mode, continue authorized implementation without an extra approval step.',),
-    'no automatic companion': ('Do not request Claude automatically.',),
 }
 
-STALE_ROUTING = (
+STALE_ROOT_ROUTING = (
+    'PROFILE: ASTRA_DIRECT', 'Astra works directly by default.', 'Do not request Claude automatically. Companion calls',
+    'Companion calls require an explicit Claude request', 'Automatic routing does not invoke this helper.',
+    'Automatic skill selection excludes all automatic Claude requests',
+)
+STALE_NATIVE_ROUTING = (
     'PROFILE: TERRA_ASTRA_SOL_REVIEW', 'All normal code changes',
     'Assign normal code changes', 'assign normal code packages to Sol',
     'Small obvious code edits use Sol', 'assign only the software package to Sol',
@@ -59,17 +64,18 @@ STALE_ROUTING = (
 )
 
 
-def check_no_forced_dispatch(*texts):
+def check_no_forced_dispatch(*texts, native_child=False):
     for text in texts:
         normalized = ' '.join(text.split()).casefold()
-        for stale in STALE_ROUTING:
+        forbidden = STALE_NATIVE_ROUTING if native_child else STALE_ROOT_ROUTING + STALE_NATIVE_ROUTING
+        for stale in forbidden:
             assert stale.casefold() not in normalized, stale
 
 
-def check_direct_regressions():
-    for stale in STALE_ROUTING:
+def check_routing_regressions():
+    for stale in STALE_ROOT_ROUTING + STALE_NATIVE_ROUTING:
         try:
-            check_no_forced_dispatch('Astra works directly by default. ' + stale)
+            check_no_forced_dispatch(MARKER + ' ' + stale)
         except AssertionError:
             continue
         raise AssertionError(f'forced dispatch accepted: {stale}')
@@ -132,7 +138,7 @@ def check_concurrency_regressions():
         raise AssertionError('concurrency regression was not detected')
 
 
-def check_no_automatic_claude(text):
+def check_no_legacy_review(text):
     for stale in ('TERRA_SOL_CLAUDE_REVIEW', 'Claude completion review',
                   '-claude-review', 'Normal completion review',
                   'named normal policy completion review', 'synchronous completion review'):
@@ -163,7 +169,7 @@ def check_claude_calls(text):
 def check_tree(base):
     config = read_config(base / 'config.toml')
     policy = (base / 'AGENTS.md').read_text()
-    check_no_automatic_claude(policy)
+    check_no_legacy_review(policy)
     # Persisted UI overrides are user choices. Baseline checks preserve their exact values.
     assert all(isinstance(config.get(key), str) and config[key] for key in ('model', 'model_reasoning_effort'))
     assert isinstance(config.get('service_tier', 'default'), str) and config.get('service_tier', 'default')
@@ -207,15 +213,19 @@ def check_tree(base):
     developer = config['developer_instructions']
     sol = role['developer_instructions']
     for text in (routes, developer):
-        check_scenarios(text, DIRECT_SCENARIOS)
+        check_scenarios(text, CASCADE_SCENARIOS)
         check_concurrency(text)
         assert 'Desktop and runtime overrides for model, reasoning, and service tier remain authoritative.' in text
         assert 'Count all descendants across tasks' in text
         assert 'Do not silently substitute another model.' in text
         assert 'Astra Fallback Slot: reserved' in text
-        check_no_automatic_claude(text)
+        check_no_legacy_review(text)
     normal = policy.split('## Jev routing-adviser shadow experiment')[0] + policy.split('### Context Packet contract')[1]
-    check_no_forced_dispatch(normal, developer, sol)
+    check_no_forced_dispatch(normal, developer)
+    # Native children cannot invoke the automatic external route.
+    assert 'Companion calls require an explicit Claude request' in sol
+    assert 'bridge.py cascade' not in sol
+    check_no_forced_dispatch(sol, native_child=True)
     assert 'gpt-6.3-astra' in section(policy, 'Root Selection, Reasoning, and Tier')
     assert 'One-off scripts and commands for a specific artifact' in routes
     assert 'Only the root can select an optional planner or reviewer.' in routes
@@ -239,17 +249,21 @@ def check_tree(base):
     for phrase in ('Run all feasible relevant checks', 'Record blocked checks', 'current owner',
                    'Repeat affected checks', 'meaningful new evidence'):
         assert phrase in developer, phrase
-    check_no_automatic_claude(sol)
+    check_no_legacy_review(sol)
     for name in (*READ_ONLY_ASTRA_ROLES, FALLBACK_ROLE):
         assert f'| `{name}` | `gpt-6.2-astra` | `high` | `default` |' in policy
     assert 'Do not create a tester or an additional model-review child.' in policy
     assert 'Graphify code discovery' not in policy
-    manual = section(policy, 'Shared skills and explicit Claude requests')
-    assert 'require an explicit Claude request or `$claude-collab` invocation' in manual
+    manual = section(policy, 'Shared skills and Claude requests')
+    assert 'Manual requests require an explicit Claude request or `$claude-collab` invocation' in manual
+    assert 'Only the root can authorize an automatic cascade.' in manual
     assert 'Never run the companion and a native child concurrently' in manual
     for path in ('skills/claude-collab/SKILL.md', 'skills/claude-collab/references/bridge.md'):
         text = (base / path).read_text()
-        check_no_automatic_claude(text)
+        check_no_legacy_review(text)
+        check_no_forced_dispatch(text)
+        assert 'bridge.py cascade' in text and 'PENDING_FABLE' in text
+        assert '--resume' in text and '--read-only' in text
         check_claude_calls(text)
         assert 'explicit Claude requests' in text
     assert 'allow_implicit_invocation: false' in (base / 'skills/claude-collab/agents/openai.yaml').read_text()
@@ -276,7 +290,8 @@ def check_preservation(baseline, live):
             assert previous == updated, role_path.name
     before = (baseline / 'live/AGENTS.md').read_text()
     after = (live / 'AGENTS.md').read_text()
-    protected = ['Controlled English', 'Ponytail compatibility', 'API Keys and Local Environment', 'Engineering Choices', 'Mandatory Slopo commit review', 'Shared skills and explicit Claude requests']
+    protected = ['Controlled English', 'Ponytail compatibility', 'API Keys and Local Environment', 'Engineering Choices', 'Mandatory Slopo commit review', 'State machine review', 'Untangle before agent merges']
+    assert before.split('All authorized companion requests have', 1)[1] == after.split('All authorized companion requests have', 1)[1]
     for heading in protected:
         assert section(before, heading) == section(after, heading), heading
     for text in (before, after):
@@ -292,12 +307,11 @@ def check_preservation(baseline, live):
         for profile in (baseline / name).glob('*config.toml'):
             if profile.name != 'config.toml':
                 assert profile.read_bytes() == (current / profile.name).read_bytes(), profile.name
-    old_skill = baseline / 'claude-collab'
     new_skill = live / 'skills/claude-collab'
-    for old in (old_skill / 'scripts').rglob('*.py'):
-        assert old.read_bytes() == (new_skill / old.relative_to(old_skill)).read_bytes(), old.name
+    for saved in (ROOT / 'codex/skills/claude-collab/scripts').glob('*.py'):
+        assert saved.read_bytes() == (new_skill / 'scripts' / saved.name).read_bytes(), saved.name
     skill = (new_skill / 'SKILL.md').read_text()
-    check_no_automatic_claude(skill)
+    check_no_legacy_review(skill)
     assert 'allow_implicit_invocation: false' in (new_skill / 'agents/openai.yaml').read_text()
     check_claude_calls(skill)
     assert section((baseline / 'README.md').read_text(), 'Restore') == section((ROOT / 'README.md').read_text(), 'Restore')
@@ -321,8 +335,8 @@ def main():
     if not __debug__:
         parser.error('run this check without Python optimization')
     check_concurrency_regressions()
-    check_direct_regressions()
-    check_no_automatic_claude((ROOT / 'README.md').read_text())
+    check_routing_regressions()
+    check_no_legacy_review((ROOT / 'README.md').read_text())
     check_claude_calls((ROOT / 'README.md').read_text())
     snapshot_config, snapshot_policy = check_tree(ROOT / 'codex')
     assert snapshot_config['model'] == 'gpt-6.3-astra'
@@ -330,6 +344,9 @@ def main():
         live_config, live_policy = check_tree(args.live)
         assert live_policy == snapshot_policy
         assert live_config['developer_instructions'] == snapshot_config['developer_instructions']
+        for file in (ROOT / 'codex/skills/claude-collab').rglob('*'):
+            if file.is_file() and not {'.state', '__pycache__'}.intersection(file.parts):
+                assert file.read_bytes() == (args.live / file.relative_to(ROOT / 'codex')).read_bytes(), file.name
         for name in NORMAL_ROLES:
             live_role = live_config['agents'][name]
             assert live_role == snapshot_config['agents'][name], name
@@ -339,14 +356,14 @@ def main():
     normal_readme = section(readme, 'Orchestration model')
     check_no_repair_cap(normal_readme)
     check_no_forced_dispatch(readme.split('## Routing benchmark')[0])
-    for phrase in (MARKER, 'Astra works directly by default.', 'time to a verified result', 'total Codex usage',
+    for phrase in (MARKER, 'PENDING_FABLE', 'Direct', 'Standard', 'Complex', 'time to a verified result', 'total Codex usage',
                    'astra_planner_high', 'astra_reviewer_high', FALLBACK_ROLE, 'Plan Mode',
                    '128 open child threads', 'up to six active children', 'Fresh sessions'):
         assert phrase in normal_readme, phrase
     if args.baseline:
         assert args.live, '--baseline requires --live'
         check_preservation(args.baseline, args.live)
-    print('PASS: direct default, optional delegation, roles, TOML and requested preservation checks')
+    print('PASS: cascade default, mandatory Fable on Complex, direct exceptions, roles and TOML')
     check_claude_instructions(args.live)
     print('PASS: personal Claude instructions' if args.live else 'PASS: snapshot Claude instruction references')
 
