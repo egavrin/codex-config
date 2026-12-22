@@ -14,6 +14,17 @@ MARKER = 'PROFILE: ASTRA_CASCADE'
 READ_ONLY_ASTRA_ROLES = ('astra_planner_high', 'astra_reviewer_high')
 FALLBACK_ROLE = 'astra_fallback_high'
 NORMAL_ROLES = ('sol_implementer_high', *READ_ONLY_ASTRA_ROLES, FALLBACK_ROLE)
+EXPERIMENTS = {
+    'jev-routing-adviser': 'Jev routing-adviser shadow experiment',
+    'terra-astra-plan-build': 'Terra-Astra plan/build experiment',
+    'astra-luna-nested-astra': 'Astra-Luna nested Astra experiment',
+    'astra-sol-research': 'Astra-Sol research profile',
+    'astra-terra-standard': 'Astra-Terra Standard comparison profile',
+    'terra-luna-sol-astra': 'Terra-Luna-Sol-Astra experiment',
+    'luna-terra-context-sol-astra': 'Luna-Terra-context-Sol-Astra experiment',
+    'luna-astra-implementer': 'Luna-Astra implementer experiment',
+    'luna-sol-astra-escalation': 'Luna-Sol-Astra escalation experiment',
+}
 CONCURRENCY_CLAUSES = (
     'Allow up to six active children and at most 128 retained native children per ordinary session.',
     'Count active children across tasks. Never start a seventh active child.',
@@ -29,6 +40,11 @@ CASCADE_SCENARIOS = {
     'v2 dispatch': ('bridge.py cascade --v2', 'Keep existing v1 operations on v1.'),
     'bounded work': ('Use Direct for a small, self-contained change with an established contract and fast, reliable checks.',
                      'Risk takes precedence over size.'),
+    'fast direct': ('Use Fast Direct within Direct', 'Keep the current model, effort and tier.',
+                    'Skip worker setup and task packets.', 'Batch independent reads', 'Reuse existing checks',
+                    'Before production edits, cover material gaps in the tests.', 'one pass when practical',
+                    'Group independent acceptance checks', 'Capture required evidence', 'Preserve every required check.',
+                    'Fast Direct adds no turn, time or repair limit.', 'If scope or risk grows, reassess the route'),
     'project tests': ('Before Fable, run the relevant project checks on the combined candidate.',
                       'Source inspection alone cannot replace a build or behavior test.', 'PENDING_PROJECT_CHECKS'),
     'repairs': ('Group related repairs before the next review.', 'Use --repair before the first Fable review.',
@@ -161,6 +177,34 @@ def section(text, heading):
     return text.split('## ' + heading + '\n', 1)[1].split('\n## ', 1)[0]
 
 
+def check_experiments(base, policy, developer):
+    directory = base / 'experiments'
+    assert '[experiment index](experiments/README.md)' in policy
+    assert 'active root developer instructions' in policy
+    assert 'For normal work, skip the experiment files.' in policy
+    index = (directory / 'README.md').read_text()
+    assert 'EXPERIMENT:' not in policy + developer
+    assert 'PROFILE: ASTRA_TERRA_STANDARD' not in policy + developer
+    assert MARKER not in index
+    rows = re.findall(r'^\| `((?:EXPERIMENT|PROFILE): [A-Z_]+)` \| \[[^]]+\]\(([^)]+)\) \|$', index, re.M)
+    assert len(rows) == len(EXPERIMENTS)
+    for name, title in EXPERIMENTS.items():
+        prefix = 'PROFILE' if name == 'astra-terra-standard' else 'EXPERIMENT'
+        marker = f"{prefix}: {name.upper().replace('-', '_')}"
+        assert (marker, f'{name}.md') in rows, name
+        assert f'## {title}\n' not in policy, name
+        document = (directory / f'{name}.md').read_text()
+        assert document.startswith(f'# {title}\n') and marker in document, name
+        overlay = base / f'{name}.config.toml'
+        if overlay.exists():
+            assert read_config(overlay)['developer_instructions'].splitlines()[0] == marker, name
+    assert '## Context Packet contract\n' in policy
+    for role in ('astra_builder_nested', 'luna_evidence_collector_fast', 'terra_context_compactor_fast'):
+        assert f'| `{role}` |' in index and f'| `{role}` |' not in policy, role
+    for heading in ('Sol research-slot policy', 'Senior Executor Escalation Gate', 'Senior Executor capsule', 'Tester capsule'):
+        assert heading in index and heading not in policy, heading
+
+
 def check_claude_calls(text):
     assert 'No fixed request or retry count applies.' in text
     assert 'including review after fixes' in text
@@ -231,8 +275,8 @@ def check_tree(base):
         assert 'Do not silently substitute another model.' in text
         assert 'Astra Fallback Slot: reserved' in text
         check_no_legacy_review(text)
-    normal = policy.split('## Jev routing-adviser shadow experiment')[0] + policy.split('### Context Packet contract')[1]
-    check_no_forced_dispatch(normal, developer)
+    check_experiments(base, policy, developer)
+    check_no_forced_dispatch(policy, developer)
     # Native children cannot invoke the automatic external route.
     assert 'Companion calls require an explicit Claude request' in sol
     assert 'bridge.py cascade' not in sol
@@ -254,7 +298,7 @@ def check_tree(base):
                    'Suspend Sol writes', 'Do not delegate deeper.', 'native nested tools',
                    'Record whether Sol or the root dispatched Astra.', 'one lightweight focused check'):
         assert phrase in routes, phrase
-    ownership = section(policy, 'Implementation and Repair Ownership').split('The remaining ownership guidance')[0]
+    ownership = section(policy, 'Implementation and Repair Ownership')
     check_scenarios(ownership, CONTINUATION_SCENARIOS)
     check_no_repair_cap(routes, ownership, developer, sol)
     for phrase in ('Run all feasible relevant checks', 'Record blocked checks', 'current owner',
@@ -321,9 +365,22 @@ def check_preservation(baseline, live):
             == section(after, 'Verification').split('In the default route,')[0])
     for phrase in ('Never weaken assertions', 'Never claim an unrun check passed.'):
         assert phrase in section(after, 'Verification')
-    experiments = ['Jev routing-adviser shadow experiment', 'Terra-Astra plan/build experiment', 'Astra-Luna nested Astra experiment', 'Astra-Sol research profile', 'Astra-Terra Standard comparison profile', 'Terra-Luna-Sol-Astra experiment', 'Luna-Terra-context-Sol-Astra experiment', 'Luna-Astra implementer experiment', 'Luna-Sol-Astra escalation experiment']
-    for heading in experiments:
-        assert section(before, heading).split('### Context Packet contract')[0] == section(after, heading).split('### Context Packet contract')[0], heading
+    for name, heading in EXPERIMENTS.items():
+        relative = Path('experiments') / f'{name}.md'
+        if f'## {heading}\n' in before:
+            body = section(before, heading).split('### Context Packet contract')[0].strip()
+            expected = f'# {heading}\n\n{body}\n'
+        else:
+            expected = (baseline / 'live' / relative).read_text()
+        assert (live / relative).read_text() == expected, name
+    index = Path('experiments/README.md')
+    if (baseline / 'live' / index).is_file():
+        assert (live / index).read_bytes() == (baseline / 'live' / index).read_bytes()
+    else:
+        # Compare every role, including the rows now stored with the named experiments.
+        def role_rows(text):
+            return sorted(line for line in text.splitlines() if line.startswith('| `') and ' | `gpt-' in line)
+        assert role_rows(before) == role_rows(after + (live / index).read_text())
     for name, current in (('live', live), ('snapshot', ROOT / 'codex')):
         for profile in (baseline / name).glob('*config.toml'):
             if profile.name != 'config.toml':
@@ -365,6 +422,9 @@ def main():
         live_config, live_policy = check_tree(args.live)
         assert live_policy == snapshot_policy
         assert live_config['developer_instructions'] == snapshot_config['developer_instructions']
+        for name in ('README', *EXPERIMENTS):
+            relative = Path('experiments') / f'{name}.md'
+            assert (args.live / relative).read_bytes() == (ROOT / 'codex' / relative).read_bytes(), name
         for file in (ROOT / 'codex/skills/claude-collab').rglob('*'):
             if file.is_file() and not {'.state', '__pycache__'}.intersection(file.parts):
                 assert file.read_bytes() == (args.live / file.relative_to(ROOT / 'codex')).read_bytes(), file.name
@@ -377,14 +437,14 @@ def main():
     normal_readme = section(readme, 'Orchestration model')
     check_no_repair_cap(normal_readme)
     check_no_forced_dispatch(readme.split('## Routing benchmark')[0])
-    for phrase in (MARKER, 'PENDING_FABLE', 'Direct', 'Standard', 'Complex', 'time to a verified result', 'total Codex usage',
+    for phrase in (MARKER, 'PENDING_FABLE', 'Fast Direct', 'codex/experiments/README.md', 'Standard', 'Complex', 'time to a verified result', 'total Codex usage',
                    'astra_planner_high', 'astra_reviewer_high', FALLBACK_ROLE, 'Plan Mode',
                    '128 open child threads', 'up to six active children', 'Fresh sessions'):
         assert phrase in normal_readme, phrase
     if args.baseline:
         assert args.live, '--baseline requires --live'
         check_preservation(args.baseline, args.live)
-    print('PASS: Cascade v2, project checks before Fable, scoped rechecks, Direct, roles and TOML')
+    print('PASS: Cascade v2, project checks before Fable, scoped rechecks, Fast Direct, nine named profiles, roles and TOML')
     check_claude_instructions(args.live)
     print('PASS: personal Claude instructions' if args.live else 'PASS: snapshot Claude instruction references')
 

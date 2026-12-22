@@ -78,7 +78,8 @@ The [source lock](docs/slopo-source-lock.json) records the pinned revision, depe
 
 - `codex/config.toml` — model, MCP, plugin, trusted-project, application, and
   multi-agent settings.
-- `codex/AGENTS.md` — the global guide for normal model-aware routing, Context Packets, root acceptance, and named opt-in experiments.
+- `codex/AGENTS.md` — the global guide for normal routing, Context Packets, root acceptance and profile selection.
+- [Experiment index](codex/experiments/README.md) — the exact selectors, shared role rules and nine separate policies.
 - `codex/agents/` — normal roles and preserved experimental roles.
   The base configuration registers `sol_implementer_high`, the read-only `astra_planner_high` and `astra_reviewer_high`, and `astra_fallback_high` for bounded implementation.
   Dedicated experimental roles remain available for each named experiment.
@@ -143,6 +144,15 @@ Choose a route for each deliverable. A small change with a material failure risk
 | Direct | Questions, small low-risk work with a settled contract and reliable checks, app operations, artifacts or a direct-only request | The root completes and checks the work. |
 | Standard | Substantive software work with an established contract | Sonnet drafts. Opus checks and corrects. Astra verifies independently. |
 | Complex | Material design, public contract changes, recovery, migration, trust boundaries, concurrency or scale | Add Fable after Opus. Require Fable coverage of the final result. |
+
+**Fast Direct** is the default procedure for small, low-risk Direct changes with an established contract and fast, reliable checks.
+The root groups independent reads and baseline checks, makes a focused change and verifies the result.
+Reuse existing checks and capture the required evidence during verification. Keep the current model, effort and tier.
+The steps impose no turn or repair limit. Reassess the route if scope or risk grows.
+
+For normal work, skip experimental policies. When a named profile is active, use the [experiment index](codex/experiments/README.md).
+Match the exact marker from the root developer instructions. Read only the selected policy and applicable shared rules.
+The snapshot contains nine policy documents and six launch configurations. The other three launch configurations remain local.
 
 Use [Cascade v2](codex/skills/claude-collab/references/cascade-v2.md) for new operations with `bridge.py cascade --v2`.
 Keep [v1](codex/skills/claude-collab/references/cascade.md) for existing invocations and checkpoints.
@@ -221,8 +231,8 @@ the file in `~/.codex/`:
 codex --profile astra-sol-research
 ```
 
-The profile supplies the marker `EXPERIMENT: ASTRA_SOL_RESEARCH`, which activates
-the corresponding policy in `codex/AGENTS.md`. It keeps a global cap of two live
+The profile supplies the marker `EXPERIMENT: ASTRA_SOL_RESEARCH`, which selects
+the [Astra-Sol research policy](codex/experiments/astra-sol-research.md). It keeps a global cap of two live
 spawned threads. A selected Sol senior executor may receive one explicitly
 granted Research Slot for a Luna Medium read-only investigator; the slot is
 withheld by default, counts toward the global cap, and permits no further nesting.
@@ -793,6 +803,9 @@ Then copy the listed instructions, rules, roles, and selected user skills:
 ```sh
 codex_source="${CODEX_HOME:-$HOME/.codex}"
 cp "$codex_source/AGENTS.md" codex/AGENTS.md
+for policy in codex/experiments/*.md; do
+  cp "$codex_source/${policy#codex/}" "$policy"
+done
 cp "$codex_source/astra-terra-standard.config.toml" codex/astra-terra-standard.config.toml
 cp "$codex_source/astra-sol-research.config.toml" codex/astra-sol-research.config.toml
 cp "$codex_source/luna-astra-implementer.config.toml" codex/luna-astra-implementer.config.toml

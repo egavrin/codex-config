@@ -33,6 +33,19 @@ concurrent state changes, partial failure recovery, difficult algorithms or perf
 An established interface alone does not require Complex. Promote new material risks. Do not downgrade Complex.
 
 Set acceptance criteria before implementation. Establish a baseline where feasible.
+
+Use Fast Direct within Direct for small, low-risk changes with an established contract and fast, reliable checks.
+Keep the current model, effort and tier. Skip worker setup and task packets.
+
+1. Batch independent reads of applicable instructions, source and tests. Reuse existing checks and evidence tools.
+   Include baseline checks in this batch when dependencies permit.
+2. Before production edits, cover material gaps in the tests. Make the smallest complete change in one pass when practical.
+3. Group independent acceptance checks with the diff and scope review. Capture required evidence during verification.
+   Briefly report the result, checks, evidence location and limitations.
+
+Respect dependencies. Preserve every required check. Fast Direct adds no turn, time or repair limit.
+If scope or risk grows, reassess the route before further edits. Use Standard or Complex when required and permitted.
+
 For Standard and Complex, read `~/.codex/skills/claude-collab/references/cascade-v2.md` before dispatch.
 Use `python3 -B ~/.codex/skills/claude-collab/scripts/bridge.py cascade --v2` with the selected route.
 This root instruction authorizes the automatic command. The manual skill remains opt-in.
