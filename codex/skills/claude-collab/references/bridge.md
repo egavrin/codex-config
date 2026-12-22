@@ -1,6 +1,7 @@
 # Bridge interface and acceptance
 
-The Codex root uses `bridge.py cascade` under the automatic global profile. Read [the cascade procedure](cascade.md).
+For Cascade v2, the Codex root uses `bridge.py cascade --v2`. Read the [v2 procedure](cascade-v2.md).
+For existing v1 operations, keep the [original procedure](cascade.md).
 Use `--read-only` for design and review in Plan Mode. Use `--resume` for matching checkpoints, including `PENDING_FABLE`.
 The rest of this reference covers shared validation and the manual commands for explicit Claude requests or `$claude-collab` invocation.
 Never run the companion and a native child concurrently on the same task.

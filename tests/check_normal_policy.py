@@ -26,6 +26,14 @@ CONCURRENCY_CLAUSES = (
 # Check both ordinary instruction layers. Opt-in experiments have separate rules.
 CASCADE_SCENARIOS = {
     'default': (MARKER, 'Standard is the default for substantive software work.', 'bridge.py cascade'),
+    'v2 dispatch': ('bridge.py cascade --v2', 'Keep existing v1 operations on v1.'),
+    'bounded work': ('Use Direct for a small, self-contained change with an established contract and fast, reliable checks.',
+                     'Risk takes precedence over size.'),
+    'project tests': ('Before Fable, run the relevant project checks on the combined candidate.',
+                      'Source inspection alone cannot replace a build or behavior test.', 'PENDING_PROJECT_CHECKS'),
+    'repairs': ('Group related repairs before the next review.', 'Use --repair before the first Fable review.',
+                'Use --recheck for later material changes.', 'changed files and connected contracts'),
+    'overlap': ('While Claude works, prepare independent inputs or tests.', 'Use one command for validation and dispatch.'),
     'root ownership': ('Astra owns scope, acceptance tests, integration, and final acceptance.',),
     'direct': ('Use Direct for small, obvious, low-risk tasks without workers.', 'Honor direct-only requests.'),
     'privacy': ('Never send local-only or restricted material to Claude.', 'No API fallback or paid overages.'),
@@ -214,6 +222,9 @@ def check_tree(base):
     sol = role['developer_instructions']
     for text in (routes, developer):
         check_scenarios(text, CASCADE_SCENARIOS)
+        assert 'claude-collab/references/cascade-v2.md' in text
+        assert 'Keep the current inputs and write scope frozen.' in text
+        assert 'Repeat affected project checks after corrections.' in text
         check_concurrency(text)
         assert 'Desktop and runtime overrides for model, reasoning, and service tier remain authoritative.' in text
         assert 'Count all descendants across tasks' in text
@@ -267,6 +278,16 @@ def check_tree(base):
         check_claude_calls(text)
         assert 'explicit Claude requests' in text
     assert 'allow_implicit_invocation: false' in (base / 'skills/claude-collab/agents/openai.yaml').read_text()
+    bridge = base / 'skills/claude-collab'
+    for path in ('SKILL.md', 'references/bridge.md'):
+        doc = (bridge / path).read_text()
+        assert 'bridge.py cascade --v2' in doc and 'cascade-v2.md' in doc
+    procedure = (bridge / 'references/cascade-v2.md').read_text()
+    for token in ('--project-check integrated', '--project-result', '--context', '--repair', '--recheck',
+                  'PENDING_PROJECT_CHECKS', 'PENDING_FABLE', 'CASCADE_FEEDBACK', '--read-only',
+                  'fable_sha256', 'candidate_sha256', 'contract_sha256'):
+        assert token in procedure, token
+    assert (bridge / 'references/cascade.md').is_file()
     return config, policy
 
 
@@ -363,7 +384,7 @@ def main():
     if args.baseline:
         assert args.live, '--baseline requires --live'
         check_preservation(args.baseline, args.live)
-    print('PASS: cascade default, mandatory Fable on Complex, direct exceptions, roles and TOML')
+    print('PASS: Cascade v2, project checks before Fable, scoped rechecks, Direct, roles and TOML')
     check_claude_instructions(args.live)
     print('PASS: personal Claude instructions' if args.live else 'PASS: snapshot Claude instruction references')
 

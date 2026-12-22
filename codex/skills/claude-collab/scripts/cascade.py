@@ -149,8 +149,112 @@ class ExactStream(b.Stream):
                 )
 
 
+def project_checks(names, spec):
+    """Validate the v2 project verification selection."""
+    names = names or ['project']
+    require(
+        len(set(names)) == len(names)
+        and all(re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9._-]{0,63}', n) for n in names),
+        'invalid_project_check',
+    )
+    require('integrated' not in names or spec.get('integrated'), 'missing_integrated_checks')
+    require('integrated' not in names or names == ['integrated'], 'mixed_project_checks')
+    return sorted(names)
+
+
+def unique_object(pairs):
+    """Reject a JSON object that repeats a key."""
+    obj = dict(pairs)
+    require(len(obj) == len(pairs), 'invalid_project_result', 'checks')
+    return obj
+
+
+def verify_receipt(receipt, contract, candidate, names):
+    """Accept only exact local evidence for this contract and candidate."""
+    require(
+        isinstance(receipt, dict)
+        and set(receipt) == {'contract_sha256', 'candidate_sha256', 'checks'}
+        and isinstance(receipt['checks'], list)
+        and all(
+            isinstance(row, dict)
+            and set(row) == {'name', 'exit', 'evidence_sha256'}
+            and isinstance(row['name'], str)
+            and type(row['exit']) is int
+            and row['exit'] == 0
+            and isinstance(row['evidence_sha256'], str)
+            and re.fullmatch(r'[0-9a-f]{64}', row['evidence_sha256'])
+            for row in receipt['checks']
+        ),
+        'invalid_project_result',
+        'checks',
+    )
+    require(
+        receipt['contract_sha256'] == contract and receipt['candidate_sha256'] == candidate,
+        'stale_project_result',
+        'checks',
+    )
+    observed = sorted(row['name'] for row in receipt['checks'])
+    require(observed == names, 'incomplete_project_result', 'checks')
+
+
+def feedback(rows):
+    """Expose a short structured failure. Keep other sanitized examples unchanged."""
+    shown = []
+    for row in rows:
+        try:
+            value = json.loads(row.get('example') or '')
+        except ValueError:
+            value = None
+        if (
+            isinstance(value, dict)
+            and set(value) == {'name', 'expected', 'observed'}
+            and all(isinstance(v, str) and v.strip() for v in value.values())
+        ):
+            for item in value.values():
+                b.inspect_content(item)
+            row = {**row, **value}
+            del row['example']
+        shown.append(row)
+    return shown
+
+
+def focused_packet(packet, candidate, writable, context):
+    """Narrow a recheck to changed files and authorized read-only context."""
+    current = {**packet['sources'], **candidate}
+    note = 'Only the scope paths are writable. If material context is missing, report BLOCKED.'
+    return dict(
+        packet,
+        objective=note + '\n' + packet['objective'],
+        scope=list(writable),
+        sources={p: current[p] for p in [*writable, *context] if current.get(p) is not None},
+        diffs=[],
+    )
+
+
+def next_action(meta):
+    """Give the root one next step without source text."""
+    status = meta['status']
+    if status == 'PREFLIGHT_OK':
+        return 'Run the command without --preflight.'
+    if status == 'READY_FOR_ASTRA':
+        if meta.get('project_rerun_required'):
+            return 'Run project verification again on the corrected candidate.'
+        return 'Examine the candidate and run project verification.'
+    if not meta['resumable']:
+        return 'Examine failure_reason. This run cannot resume.'
+    if status == 'PENDING_PROJECT_CHECKS':
+        return 'Run project_checks on candidate.diff. Then use --resume with --project-result.'
+    if status == 'CHECKS_FAILED':
+        if 'fable_sha256' in meta or 'recheck' in meta:
+            return 'Correct the candidate. Then use --resume with --recheck.'
+        if meta['route'] == 'complex':
+            return 'Correct the candidate. Then use --resume with --repair.'
+        return 'Examine the failed checks.'
+    return 'Examine failure_reason. Then use --resume with this artifact.'
+
+
 def brief_checks(rows):
-    fields = ['index', 'passed', 'example']
+    fields = ['index', 'passed', 'example', 'name', 'expected', 'observed']
     if len({r['group'] for r in rows}) > 1:
         fields.append('group')
     return [{k: row[k] for k in fields if k in row} for row in rows]
@@ -279,12 +383,17 @@ class Cascade:
         self.start = time.monotonic()
         self.prefix = READ_ONLY if args.read_only else []
         self.pending = False
+        # Cascade v2 state stays inert without --v2.
+        self.external = []
+        self.receipt = None
+        self.repair = ''
+        self.writable = None
+        self.reused_fable = False
 
     def save(self):
         if self.out:
             kept = {s['id'] for s in self.meta['stages'] if s.get('reused') and s['status'] == 'COMPLETE'}
-            if 'recheck' in self.meta:
-                kept.add('recheck')
+            kept.update({'recheck', 'repair'} & self.meta.keys())
             self.meta['resumable'] = self.carry is not None and self.carry <= kept
             json_file(self.out / 'status.json', self.meta)
 
@@ -330,6 +439,15 @@ class Cascade:
             not a.recheck or (a.resume and self.mode == 'patch' and a.route == 'complex'),
             'invalid_recheck',
         )
+        extra = a.project_check or a.project_result or a.repair or a.context
+        require(a.v2 or not extra, 'v2_option_without_v2')
+        require(self.mode == 'patch' or not extra, 'v2_option_in_text_mode')
+        require(
+            not (a.repair or a.project_result) or (a.resume and a.route == 'complex'),
+            'invalid_v2_resume_option',
+        )
+        require(not (a.repair and a.recheck) and (a.resume or not a.context), 'invalid_v2_combination')
+        require(not (a.project_result and (a.repair or a.recheck)), 'invalid_v2_combination')
         require(
             all(
                 v is None or math.isfinite(v) and v > 0
@@ -341,6 +459,9 @@ class Cascade:
         require(len(a.packet) == 1 or self.mode == 'patch', 'separate_text_deliverables')
         require(self.mode == 'patch' or a.checks is None, 'checks_in_text_mode')
         self.spec = manifest(a.checks, len(a.packet)) if self.mode == 'patch' else {'support': []}
+        if a.v2:
+            self.project = project_checks(a.project_check, self.spec)
+            self.external = [n for n in self.project if n != 'integrated']
         self.packets = []
         self.selections = []
         self.packet_digests = {}
@@ -385,10 +506,15 @@ class Cascade:
             require(code or Path(top.strip()).resolve() == self.root, 'invalid_project_root')
             self.meta['checks_spec_sha256'] = fingerprint(self.spec)
             json_file(self.out / 'commands.json', self.spec)
+        contract = [self.mode, self.packets, self.spec, hashes(self.files), ROLES]
+        if a.v2:
+            contract.append(['cascade-v2', self.project])
+            if self.mode == 'patch':
+                self.meta['project_checks'] = self.project
         self.meta.update(
             base_sha256=fingerprint(self.base),
             baseline_sha256=hashes(self.base),
-            contract_sha256=fingerprint([self.mode, self.packets, self.spec, hashes(self.files), ROLES]),
+            contract_sha256=fingerprint(contract),
             input_sha256=hashes(self.files),
             helper_sha256={
                 p.name: b.digest(p.read_bytes())
@@ -415,10 +541,56 @@ class Cascade:
             )
             require(self.previous.get('resumable') is True, 'ineligible_checkpoint')
             require(a.route == 'complex' or self.previous['route'] == 'standard', 'forbidden_downgrade')
-            require(not a.recheck or self.previous.get('fable_sha256'), 'missing_fable_checkpoint')
+            covered = any(
+                s['id'] == 'combined-fable' and s['status'] == 'COMPLETE'
+                for s in self.previous.get('stages', [])
+            )
+            self.reused_fable = covered and not a.recheck
+            require(
+                not a.recheck
+                or self.previous.get('fable_sha256')
+                or (a.v2 and self.previous.get('recheck') and not covered),
+                'missing_fable_checkpoint',
+            )
             if 'patch_sha256' in self.previous:
                 old = b.contained(a.resume, 'candidate.diff')
                 require(b.digest(old.read_bytes()) == self.previous['patch_sha256'], 'changed_evidence')
+            if a.v2:
+                self.prepare_resume(covered)
+
+    def prepare_resume(self, covered):
+        """Reject invalid repair, context and evidence options before any dispatch."""
+        a, old = self.args, self.previous
+        require(
+            not a.context
+            or ((a.recheck or old.get('recheck')) and set(a.context) <= set(self.group['sources'])),
+            'unauthorized_context',
+        )
+        if a.project_result:
+            require(
+                self.external and not self.reused_fable and 'candidate_sha256' in old,
+                'unexpected_project_result',
+            )
+            self.receipt = json.loads(
+                b.checked_text(a.project_result), object_pairs_hook=unique_object
+            )
+            verify_receipt(
+                self.receipt, self.meta['contract_sha256'], old['candidate_sha256'], self.external
+            )
+        if a.repair:
+            require(
+                not covered
+                and not old.get('recheck')
+                and old.get('status') != 'READY_FOR_ASTRA'
+                and 'candidate_sha256' in old
+                and 'patch_sha256' in old,
+                'ineligible_repair',
+            )
+            patch = b.checked_text(b.contained(a.resume, 'candidate.diff'))
+            prior = apply(self.base, patch)[0] if patch else self.base
+            require(fingerprint(prior) == old['candidate_sha256'], 'changed_evidence')
+            self.repair = b.checked_text(a.repair)
+            apply(prior, self.repair)
 
     def preflight_cli(self):
         binary = self.args.claude_bin or shutil.which('claude')
@@ -522,7 +694,9 @@ class Cascade:
             meta['observed'] = sorted(stream.models)
             progress.publish('finished' if ok else 'failure', force=True)
 
-    def stage(self, name, packet, role, base, candidate, rows=(), text='', delta='', reuse=True):
+    def stage(
+        self, name, packet, role, base, candidate, rows=(), text='', delta='', reuse=True, writable=None
+    ):
         started = time.monotonic()
         model, effort = ROLES[role]
         meta = dict(
@@ -533,7 +707,9 @@ class Cascade:
         try:
             self.verify_inputs()
             meta['input_sha256'] = fingerprint(candidate if self.mode == 'patch' else text)
-            payload = request(packet, role, self.mode, base, candidate, rows, text, delta, meta)
+            view = candidate if writable is None else {p: candidate[p] for p in writable}
+            shown = feedback(rows) if self.args.v2 else rows
+            payload = request(packet, role, self.mode, base, view, shown, text, delta, meta)
             meta['packet_sha256'] = b.digest(payload)
             old = (
                 next(
@@ -569,7 +745,8 @@ class Cascade:
             if tag == 'ESCALATE':
                 self.meta['route'] = 'complex'
             if answer['diff']:
-                candidate, actual = apply(candidate, answer['diff'], recover=True)
+                updated, actual = apply(view, answer['diff'], recover=True)
+                candidate = {**candidate, **updated}
                 meta['recounted'] = actual != answer['diff']
                 if folder:
                     (folder / 'validated.diff').write_text(actual)
@@ -645,10 +822,50 @@ class Cascade:
             self.meta['text'] = text
         self.save()
 
+    def restore_repair(self, candidate):
+        """Group pending pre-Fable repairs against the reviewed output, also after a restart."""
+        old = self.previous or {}
+        if not (old.get('repair') or self.args.repair):
+            return candidate
+        reviewed = candidate
+        if old.get('repair'):
+            delta = b.checked_text(b.contained(self.args.resume, 'repair.diff'))
+            require(
+                fingerprint(reviewed) == old['repair']['reviewed_sha256']
+                and b.digest(delta.encode()) == old['repair']['delta_sha256'],
+                'changed_evidence',
+            )
+            if delta:
+                candidate, _ = apply(candidate, delta)
+        if self.args.repair:
+            require(fingerprint(candidate) == old['candidate_sha256'], 'stale_evidence')
+            candidate, _ = apply(candidate, self.repair)
+        grouped = difference(reviewed, candidate)
+        (self.out / 'repair.diff').write_text(grouped)
+        self.meta['repair'] = {
+            'reviewed_sha256': fingerprint(reviewed),
+            'delta_sha256': b.digest(grouped.encode()),
+        }
+        return candidate
+
+    def gate(self, candidate, rows):
+        """Return the status that blocks a new v2 Fable request."""
+        if self.reused_fable:
+            return None
+        if self.receipt is not None:
+            contract = self.meta['contract_sha256']
+            verify_receipt(self.receipt, contract, fingerprint(candidate), self.external)
+        if not all(r['passed'] for r in rows):
+            return 'CHECKS_FAILED'
+        if self.external and self.receipt is None:
+            return 'PENDING_PROJECT_CHECKS'
+        return None
+
     def restore_recheck(self, candidate):
         """Bind an incremental review to the last covered output, including after a restart."""
         old = self.previous or {}
-        if self.args.recheck:
+        fresh = self.args.recheck and old.get('fable_sha256')
+        if fresh:
             prior = b.checked_text(b.contained(self.args.resume, 'candidate.diff'))
             expected = old['fable_sha256']
             delta = b.checked_text(self.args.recheck)
@@ -662,9 +879,20 @@ class Cascade:
         covered, _ = apply(self.base, prior)
         require(fingerprint(covered) == expected, 'stale_evidence')
         revised, _ = apply(covered, delta)
+        if self.args.recheck and not fresh:
+            # A further delta stays grouped against the covered output.
+            revised, _ = apply(revised, b.checked_text(self.args.recheck))
+            delta = difference(covered, revised)
+            require(delta, 'empty_patch', 'patch')
         (self.out / 'recheck-base.diff').write_text(prior)
         (self.out / 'recheck.diff').write_text(delta)
         self.meta['recheck'] = {'covered_sha256': expected, 'delta_sha256': b.digest(delta.encode())}
+        if self.args.v2:
+            context = self.args.context or (None if fresh else old['recheck'].get('context'))
+            if context is None:
+                context = sorted(set(self.group['sources']) - set(self.group['scope']))
+            self.meta['recheck']['context'] = list(dict.fromkeys(context))
+            self.writable = [p for p in covered if covered[p] != revised[p]]
         return revised, delta
 
     def run(self):
@@ -684,17 +912,31 @@ class Cascade:
             self.carry.discard('combined-fable')
         if self.args.recheck or prior.get('recheck'):
             self.carry.add('recheck')
+        if self.args.repair or prior.get('repair'):
+            self.carry.add('repair')
         self.save()
         candidate, text = self.packages()
+        if self.args.v2:
+            candidate = self.restore_repair(candidate)
         candidate, delta = self.restore_recheck(candidate)
         rows = self.evaluate(candidate, groups)
         self.checkpoint(candidate, text, rows)
         if self.meta['route'] == 'complex':
+            if self.args.v2 and self.mode == 'patch':
+                blocked = self.gate(candidate, rows)
+                if blocked:
+                    self.verify_inputs()
+                    self.meta['status'] = blocked
+                    return
             self.pending = True
             old = candidate
+            packet, writable = self.group, None
+            if self.args.v2 and delta:
+                writable = self.writable
+                packet = focused_packet(packet, candidate, writable, self.meta['recheck']['context'])
             candidate, text = self.stage(
                 'combined-fable',
-                self.group,
+                packet,
                 'fable',
                 self.base,
                 candidate,
@@ -702,9 +944,12 @@ class Cascade:
                 text,
                 delta,
                 reuse=not self.args.recheck,
+                writable=writable,
             )
             if candidate != old:
                 rows = self.evaluate(candidate, groups)
+                if self.external:
+                    self.meta['project_rerun_required'] = True
             self.checkpoint(candidate, text, rows)
             self.meta['fable_sha256'] = self.meta['candidate_sha256']
             self.pending = False
@@ -744,6 +989,11 @@ def main(args):
     meta['duration_seconds'] = round(time.monotonic() - job.start, 3)
     meta['traffic'] = traffic(meta['stages'])
     job.save()
+    if args.v2:
+        rows = meta.get('checks', [])
+        meta['check_counts'] = dict(passed=sum(r['passed'] for r in rows), total=len(rows))
+        meta['next_action'] = next_action(meta)
+        job.save()
     private = ('stages', 'checks', 'baseline_checks', 'baseline_sha256', 'helper_sha256', 'input_sha256')
     print(json.dumps({k: v for k, v in meta.items() if k not in private} if job.out else meta))
     return 0 if meta['status'] in ('READY_FOR_ASTRA', 'PREFLIGHT_OK') else 1

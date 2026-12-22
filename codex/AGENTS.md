@@ -68,6 +68,7 @@ newer example.
 ### Normal work
 
 PROFILE: ASTRA_CASCADE
+Use Cascade v2 for new work. Keep existing v1 operations on v1.
 Use one route per deliverable. Standard is the default for substantive software work.
 Astra owns scope, acceptance tests, integration, and final acceptance.
 Desktop and runtime overrides for model, reasoning, and service tier remain authoritative.
@@ -76,6 +77,8 @@ Honor direct-only requests. Never send local-only or restricted material to Clau
 Do not start a worker for a question about this policy.
 
 - Use Direct for small, obvious, low-risk tasks without workers. Keep ordinary questions and app operations direct.
+- Use Direct for a small, self-contained change with an established contract and fast, reliable checks.
+  One function with a clear contract and regression tests can qualify. Verify it directly without a packet.
 - In Standard, Sonnet drafts. Opus reviews and fixes. Send even a passing draft to Opus.
 - In Complex, Sonnet drafts. Opus reviews and fixes. Fable must review the combined result before Astra accepts.
 
@@ -84,17 +87,27 @@ concurrent state changes, partial failure recovery, difficult algorithms or perf
 An established interface alone does not require Complex. Promote new material risks. Do not downgrade Complex.
 
 Set acceptance criteria before implementation. Establish a baseline where feasible.
-For Standard and Complex, read `~/.codex/skills/claude-collab/references/cascade.md` before dispatch.
-Use `python3 -B ~/.codex/skills/claude-collab/scripts/bridge.py cascade` with the selected route.
+For Standard and Complex, read `~/.codex/skills/claude-collab/references/cascade-v2.md` before dispatch.
+Use `python3 -B ~/.codex/skills/claude-collab/scripts/bridge.py cascade --v2` with the selected route.
 This root instruction authorizes the automatic command. The manual skill remains opt-in.
 Use one operation per deliverable. Run up to three independent Claude requests concurrently.
+Batch preparation and independent reads. Use one command for validation and dispatch.
+While Claude works, prepare independent inputs or tests. Keep the current inputs and write scope frozen.
+Wait for results or blockers when no independent work remains. Avoid status-only model turns.
 Serialize dependent changes. Never overlap native and Claude work on the same task.
 Use only sanitized subscription access through the restricted bridge. No API fallback or paid overages.
 The reviewer fixes confirmed defects in the same response. Do not run a reciprocal review loop.
+For Complex patches, select a real build or behavior test before dispatch.
+Before Fable, run the relevant project checks on the combined candidate.
+Source inspection alone cannot replace a build or behavior test.
+For PENDING_PROJECT_CHECKS, verify the exact candidate locally. Resume with matching evidence.
+Give reviewers only safe test names, expected results and observed results. Keep raw logs local.
+Group related repairs before the next review. Use --repair before the first Fable review.
+Use --recheck for later material changes. Include the delta, changed files and connected contracts.
 Verify the exact result, evidence and affected contracts independently. A passing model verdict cannot clear a failed test.
 If Standard fails, disclose the failure and continue directly when permitted.
 For a missing Complex stage, save progress and report the gap. Mark missing Fable coverage `PENDING_FABLE`.
-Resume from validated evidence. A later material edit needs a focused Fable recheck.
+Resume from validated evidence. Repeat affected project checks after corrections. Require final Fable coverage for Complex.
 Continue independent authorized work. Never claim an omitted stage.
 
 For design or review alone, return text without a patch. Do not implement from a design request.
@@ -841,7 +854,7 @@ Perform an additional broad review or repeat completed checks only with new evid
 
 ## Shared skills and Claude requests
 
-Only the root can authorize an automatic cascade. Follow **Routes** and the [cascade reference](skills/claude-collab/references/cascade.md).
+Only the root can authorize an automatic cascade. Follow **Routes** and the [Cascade v2 procedure](skills/claude-collab/references/cascade-v2.md).
 Manual requests require an explicit Claude request or `$claude-collab` invocation.
 Keep `allow_implicit_invocation: false` for the manual skill. The automatic route invokes the bridge directly.
 Available quota or a native failure alone does not authorize an external request.

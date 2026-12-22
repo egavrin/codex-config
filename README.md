@@ -135,16 +135,22 @@ do not make `spawn_agent` available in a session where that mechanism is absent.
 
 ## Orchestration model
 
-Use `PROFILE: ASTRA_CASCADE` for the normal route. Astra owns scope, integration, and final acceptance.
+Cascade v2 uses `PROFILE: ASTRA_CASCADE` for the normal route. Astra owns scope, integration, and final acceptance.
 Choose a route for each deliverable. A small change with a material failure risk requires Complex.
 
 | Route | Selection | Required stages |
 | --- | --- | --- |
-| Direct | Questions, small low-risk changes, app operations, artifacts or a direct-only request | The root completes and checks the work. |
+| Direct | Questions, small low-risk work with a settled contract and reliable checks, app operations, artifacts or a direct-only request | The root completes and checks the work. |
 | Standard | Substantive software work with an established contract | Sonnet drafts. Opus checks and corrects. Astra verifies independently. |
 | Complex | Material design, public contract changes, recovery, migration, trust boundaries, concurrency or scale | Add Fable after Opus. Require Fable coverage of the final result. |
 
-The [cascade procedure](codex/skills/claude-collab/references/cascade.md) covers installation, command examples, checks and recovery.
+Use [Cascade v2](codex/skills/claude-collab/references/cascade-v2.md) for new operations with `bridge.py cascade --v2`.
+Keep [v1](codex/skills/claude-collab/references/cascade.md) for existing invocations and checkpoints.
+Choose project checks before dispatch. Run them on the combined Complex patch before Fable.
+For external checks, keep the logs local and resume `PENDING_PROJECT_CHECKS` with results for that exact candidate.
+Group repairs before review. Include the delta, affected sources and connected contracts in a focused recheck.
+Prepare independent work during the current operation. Keep dependent writes sequential.
+Use the normal command for validation and dispatch. A separate preflight is optional.
 Use up to three concurrent Claude requests for independent packages. One Fable request covers the combined complex deliverable.
 The reviewer proposes corrections directly. The host checks them in a private copy. Only the root can apply the change.
 Treat a missing Fable result as `PENDING_FABLE`. Resume from the last verified stage when the inputs still match.

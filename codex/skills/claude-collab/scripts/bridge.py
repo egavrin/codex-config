@@ -1002,6 +1002,11 @@ def main():
     cascade.add_argument('--read-only', action='store_true')
     cascade.add_argument('--resume', type=Path)
     cascade.add_argument('--recheck', type=Path)
+    cascade.add_argument('--v2', action='store_true', help='Select the Cascade v2 gates')
+    cascade.add_argument('--project-check', action='append')
+    cascade.add_argument('--project-result', type=Path)
+    cascade.add_argument('--repair', type=Path)
+    cascade.add_argument('--context', action='append')
     for action in (preflight, run):
         action.add_argument('--mode', choices=['review', 'patch'], required=True)
         action.add_argument('--packet', type=Path, required=True)

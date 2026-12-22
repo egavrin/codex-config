@@ -8,7 +8,8 @@ description: "Run an authorized Claude Code cascade or request a manual Sonnet, 
 ## Automatic route
 
 Only the effective Codex root can start an automatic cascade under `PROFILE: ASTRA_CASCADE`.
-For Standard or Complex, read the [cascade procedure](references/cascade.md). Use `bridge.py cascade`.
+For new work under Cascade v2, read the [v2 procedure](references/cascade-v2.md). Use `bridge.py cascade --v2`.
+For an active v1 operation, keep the [original procedure](references/cascade.md) and its command without `--v2`.
 Use the required stages in order. Never run a native child and Claude concurrently on the same task.
 A reviewer corrects confirmed defects in its own response. The host validates each change on an isolated copy.
 Mark missing final Fable coverage as `PENDING_FABLE`. Use `--resume` only with unchanged inputs.
